@@ -1047,3 +1047,61 @@ func TestTotal_AddRemoveGet(t *testing.T) {
 	assert.Equal(uint64(1), count)
 	assert.Equal(uint64(200), size)
 }
+
+func TestScanner_Hidden(t *testing.T) {
+	assert := require.New(t)
+	l := &testLayout{
+		dirs: []string{
+			"./a/.foo",
+			"./a/bar",
+		},
+		content: map[string]string{
+			"x": "dup\n",
+		},
+	}
+	setupTestLayout(assert, l, func(l *testLayout, validate func(*testLayout)) {
+		cases := []struct {
+			name          string
+			includeHidden bool
+			dsStore       bool
+			dirs          []string
+			files, dupes  uint64
+			hidden        uint64
+		}{
+			{"default skips hidden dir", false, false, []string{"./a"}, 1, 0, 1},
+			{"--include-hidden scans hidden dir", true, false, []string{"./a"}, 2, 1, 0},
+			{"explicit hidden root always scanned", false, false, []string{"./a/.foo", "./a/bar"}, 2, 1, 0},
+			{"silentSkip names not counted as hidden", false, true, []string{"./a"}, 1, 0, 1},
+			{"--include-hidden still skips silentSkip names", true, true, []string{"./a"}, 2, 1, 0},
+		}
+
+		for _, c := range cases {
+			if c.dsStore {
+				assert.NoError(ioutil.WriteFile(filepath.Join("a", "bar", ".DS_Store"), []byte("dup\n"), 0666))
+			} else {
+				assert.NoError(os.RemoveAll(filepath.Join("a", "bar", ".DS_Store")))
+			}
+
+			scanner := newScanner()
+			scanner.options.MatchMode = matchContent
+			scanner.options.Recursive = true
+			scanner.options.IncludeHidden = c.includeHidden
+			scanner.options.minSize = 1
+
+			assert.NoError(scanner.Scan(c.dirs...))
+			fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
+			assert.Equal(c.files, scanner.totals.Files.count, c.name)
+			assert.Equal(c.dupes, scanner.totals.Dupes.count, c.name)
+			assert.Equal(c.hidden, scanner.totals.Hidden.count, c.name)
+			assert.Equal(uint64(0), scanner.totals.Errors.count, c.name)
+		}
+
+		assert.NoError(os.RemoveAll(filepath.Join("a", "bar", ".DS_Store")))
+		l.contentOverride = true
+		l.content = map[string]string{
+			"a/.foo/x": "dup\n",
+			"a/bar/x":  "dup\n",
+		}
+		validate(l)
+	})
+}

@@ -1,4 +1,8 @@
 
+## Hidden Files
+
+Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. A summary of skipped hidden entries is printed with the totals at the end of each run.
+
 ## Copy-on-write Cloning
 
 The `--clone` flag enables copy-on-write clones on compatible filesystems. Common filesystems with support include APFS, ReFS, and Btrfs. See [Comparison of file systems](https://en.wikipedia.org/wiki/Comparison_of_file_systems) on Wikipedia for more. Note that `--copy` may also create clones when using Mac OS X with an APFS filesystem.

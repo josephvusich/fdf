@@ -102,21 +102,30 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 	typ := info.Mode()
 	base := filepath.Base(path)
 
-	if base[0] == '.' || inErr != nil {
-		_, silent := silentSkip[base]
-		if !silent {
-			if inErr != nil {
-				fmt.Printf("%s: %s\n", path, inErr)
-				return nil
-			}
-			if f.options.Verbose {
-				fmt.Printf("%s: skipping dot-prefix\n", path)
-			}
-		}
-		if inErr == nil && typ.IsDir() {
-			return filepath.SkipDir
+	if inErr != nil {
+		if _, silent := silentSkip[base]; !silent {
+			fmt.Printf("%s: %s\n", path, inErr)
 		}
 		return nil
+	}
+
+	// Hidden entries are skipped unless --include-hidden is given, except that
+	// an explicitly named scan root is always scanned. OS metadata in
+	// silentSkip is never scanned unless named explicitly.
+	if path != f.table.scanDir && base[0] == '.' {
+		_, silent := silentSkip[base]
+		if silent || !f.options.IncludeHidden {
+			if !silent {
+				f.totals.Hidden.Add(nil)
+				if f.options.Verbose {
+					fmt.Printf("%s: skipping hidden entry (use --include-hidden)\n", path)
+				}
+			}
+			if typ.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 	}
 
 	f.table.progress(path, true)
@@ -379,6 +388,9 @@ type totals struct {
 	Processed total
 	Skipped   total
 	Errors    total
+
+	// Hidden entries skipped during traversal; count only, never sized
+	Hidden total
 }
 
 type total struct {
@@ -411,6 +423,9 @@ func (t *totals) PrettyFormat(v verb) string {
 			lines = append(lines, "")
 		}
 	}
+	if hidden, _ := t.Hidden.Get(); hidden != 0 {
+		lines = append(lines, fmt.Sprintf("%s hidden entries skipped (use --include-hidden)", t.Hidden.CountString()))
+	}
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
@@ -421,6 +436,12 @@ func (t *totals) PrettyFormat(v verb) string {
 func (t *total) String() string {
 	count, size := t.Get()
 	return fmt.Sprintf("%d files (%s)", count, humanize.IBytes(size))
+}
+
+// CountString formats the count only, for totals that never track size
+func (t *total) CountString() string {
+	count, _ := t.Get()
+	return fmt.Sprintf("%d", count)
 }
 
 func (t *totals) Start() {

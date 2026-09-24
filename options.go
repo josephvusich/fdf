@@ -74,7 +74,8 @@ type options struct {
 
 	TimestampBehavior string
 
-	Recursive bool
+	Recursive     bool
+	IncludeHidden bool
 
 	// --*-dir arguments in flag order, captured during ParseArgs
 	dirFlagArgs []dirFlagArg
@@ -281,6 +282,9 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	fs.BoolVar(&o.clone, "clone", false, "(verb) create copy-on-write clones instead of hardlinks (not supported on all filesystems)")
 	fs.BoolVar(&o.splitLinks, "copy", false, "(verb) split existing hardlinks via copy\nmutually exclusive with --ignore-hardlinks")
 	fs.BoolVar(&o.Recursive, "recursive", false, "traverse subdirectories")
+	fs.BoolVar(&o.IncludeHidden, "include-hidden", false, "scan files and directories whose names begin with '.'\n"+
+		"never includes OS metadata such as .DS_Store\n"+
+		"directories named on the command line are always scanned")
 	fs.BoolVar(&o.makeLinks, "link", false, "(verb) hardlink duplicate files")
 	fs.BoolVar(&o.deleteDupes, "delete", false, "(verb) delete duplicate files")
 	fs.BoolVar(&o.DryRun, "dry-run", false, "don't actually do anything, just show what would be done")

@@ -48,6 +48,9 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
                              mutually exclusive with --copy
       --include GLOB         include GLOB, opposite of --exclude
       --include-dir DIR      include DIR, throws error if DIR does not exist
+      --include-hidden       scan files and directories whose names begin with '.'
+                             never includes OS metadata such as .DS_Store
+                             directories named on the command line are always scanned
       --json-report FILE     on completion, dump JSON match data to FILE
   -l, --link                 (verb) hardlink duplicate files
   -m, --match FIELDS         Evaluate FIELDS to determine file equality, where valid fields are:
@@ -90,6 +93,10 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
       --unprotect-dir DIR    similar to --unprotect 'DIR/**/*', but throws error if DIR does not exist
   -v, --verbose              display additional details regarding protected paths
 ```
+
+## Hidden Files
+
+Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. A summary of skipped hidden entries is printed with the totals at the end of each run.
 
 ## Copy-on-write Cloning
 

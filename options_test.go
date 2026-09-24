@@ -288,3 +288,15 @@ func TestOptions_ParseArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestIncludeHiddenFlag(t *testing.T) {
+	assert := require.New(t)
+
+	var o options
+	o.ParseArgs([]string{`fdf`})
+	assert.False(o.IncludeHidden)
+
+	o = options{}
+	o.ParseArgs([]string{`fdf`, `--include-hidden`})
+	assert.True(o.IncludeHidden)
+}
