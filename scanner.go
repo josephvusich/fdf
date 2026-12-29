@@ -6,9 +6,7 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -24,7 +22,7 @@ type scanner struct {
 
 	table   *fileTable
 	options options
-	totals  totals
+	summary summary
 
 	// Files that may not be kept, to be processed after those that may be
 	deferred []deferredFile
@@ -38,11 +36,13 @@ type deferredFile struct {
 
 	// fileTable state at the time of the walk
 	scanDir, relDir string
+
+	entry *entry
 }
 
 func newScanner() *scanner {
 	s := &scanner{}
-	s.table = newFileTable(&s.options, &s.totals)
+	s.table = newFileTable(&s.options, &s.summary)
 	s.options.MustKeep.DefaultInclude = true
 	return s
 }
@@ -64,7 +64,7 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 	if !f.options.Quiet {
 		f.table.termWidth, _ = terminalWidth()
 	}
-	f.totals.Start()
+	f.summary.start()
 
 	wd, err := os.Getwd()
 	if err != nil {
@@ -92,6 +92,8 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 			f.table.relDir = f.table.scanDir
 		}
 
+		f.summary.addFolder(f.table.relDir)
+
 		if err = filepath.Walk(f.table.scanDir, func(path string, info os.FileInfo, inErr error) error {
 			pathSuffix := ""
 			if info != nil && !info.IsDir() {
@@ -114,7 +116,7 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 
 	for _, d := range f.deferred {
 		f.table.scanDir, f.table.relDir = d.scanDir, d.relDir
-		f.processFile(d.path, d.pathSuffix)
+		f.processFile(d.path, d.pathSuffix, d.entry)
 	}
 
 	return nil
@@ -234,16 +236,17 @@ func rootsOverlap(dirs []string) bool {
 	return false
 }
 
-// firstVisit returns false if path was already visited through another root.
-func (f *scanner) firstVisit(path string) bool {
-	if f.visited == nil {
-		return true
+// addEntry adds an entry to the summary. Returns nil if path was already visited
+// through another root, in which case it must not be processed again.
+func (f *scanner) addEntry(path string, state entryState, size int64) *entry {
+	if f.visited != nil {
+		if _, ok := f.visited[path]; ok {
+			f.summary.updateFolder(func(root *folder) { root.overlaps = true })
+			return nil
+		}
+		f.visited[path] = struct{}{}
 	}
-	if _, ok := f.visited[path]; ok {
-		return false
-	}
-	f.visited[path] = struct{}{}
-	return true
+	return f.summary.addEntry(state, size)
 }
 
 func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr error) error {
@@ -256,6 +259,7 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 	if inErr != nil {
 		if _, silent := silentSkip[base]; !silent {
 			fmt.Printf("%s: %s\n", path, inErr)
+			f.addEntry(path, stateUnreadable, 0)
 		}
 		return nil
 	}
@@ -267,7 +271,7 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 		_, silent := silentSkip[base]
 		if silent || !f.options.IncludeHidden {
 			if !silent {
-				f.totals.Hidden.Add(nil)
+				f.addEntry(path, stateHidden, 0)
 				if f.options.Verbose {
 					fmt.Printf("%s: skipping hidden entry (use --include-hidden)\n", path)
 				}
@@ -284,48 +288,79 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 	// Avoid hogging too many resources
 	time.Sleep(0)
 
-	if !f.options.Recursive && typ.IsDir() && path != f.table.scanDir {
-		return filepath.SkipDir
-	}
-
-	if typ&os.ModeSymlink != 0 {
-		if typ.IsDir() {
+	if typ.IsDir() {
+		if !f.options.Recursive && path != f.table.scanDir {
+			f.addEntry(path, stateNotRecursed, 0)
 			return filepath.SkipDir
 		}
 		return nil
 	}
 
-	if !typ.IsDir() && !f.firstVisit(path) {
+	if path == f.table.scanDir {
+		f.summary.updateFolder(func(root *folder) { root.isFile = true })
+	}
+
+	if typ&os.ModeSymlink != 0 {
+		f.addEntry(path, stateSymlink, 0)
+		return nil
+	}
+
+	entry := f.addEntry(path, statePending, info.Size())
+	if entry == nil {
 		return nil
 	}
 
 	// Were a file that may not be kept processed before one that may be, only
 	// the first of several duplicates would be available to match the latter.
-	if !typ.IsDir() && !f.options.MustKeep.Includes(path) {
-		f.deferred = append(f.deferred, deferredFile{path, pathSuffix, f.table.scanDir, f.table.relDir})
+	if !f.options.MustKeep.Includes(path) {
+		f.deferred = append(f.deferred, deferredFile{path, pathSuffix, f.table.scanDir, f.table.relDir, entry})
 		return nil
 	}
 
-	f.processFile(path, pathSuffix)
+	f.processFile(path, pathSuffix, entry)
 	return nil
 }
 
 // processFile matches a single file, performs the requested operation, and
 // reports the result.
-func (f *scanner) processFile(path, pathSuffix string) {
-	current, err := f.execute(path, pathSuffix)
-	if err == fileIsSkipped {
-		f.totals.Skipped.Add(current)
-	} else if err != fileIsIgnored {
-		f.totals.Errors.Add(current)
+func (f *scanner) processFile(path, pathSuffix string, e *entry) {
+	match, current, err := f.table.find(path, pathSuffix)
+	if current != nil {
+		current.entry = e
+	}
+
+	m, ok := err.(matchFlag)
+	if !ok {
+		f.summary.set(e, stateUnreadable)
 		fmt.Println(err)
+		return
+	}
+
+	switch {
+	case m == fileIsIgnored:
+		f.summary.set(e, stateExcluded)
+	case m == fileIsSkipped && e.size == 0:
+		f.summary.set(e, stateEmpty)
+	case m == fileIsSkipped:
+		f.summary.set(e, stateTooSmall)
+	case m != fileIsUnique:
+		f.processMatch(current, match, m)
+	case match.FilePath != current.FilePath:
+		fmt.Printf("%s: same file as %s, reached by another path; ignored\n", current.RelPath, match.RelPath)
+		f.summary.set(e, stateAlias)
+	case current.FailedChecksum != nil:
+		f.summary.set(e, stateUnreadable)
+	case current.Protect(&f.options.Protect):
+		f.summary.set(e, stateProtected)
+	default:
+		f.summary.set(e, stateUnmatched)
 	}
 }
 
-// perform runs a single operation on file and prints the result. Returns true
+// perform runs a single operation on dup and records the result. Returns true
 // if it succeeded, or would have been attempted if not for --dry-run. A signal
 // does not end the process until the operation has completed.
-func (f *scanner) perform(file *fileRecord, operation func() error) bool {
+func (f *scanner) perform(verb verb, dup, kept *fileRecord, hardlinked bool, operation func() error) bool {
 	f.Mutex.Destructive.RLock()
 	defer f.Mutex.Destructive.RUnlock()
 
@@ -335,10 +370,11 @@ func (f *scanner) perform(file *fileRecord, operation func() error) bool {
 	case noErrDryRun:
 		fmt.Printf(" skipped\n")
 	default:
-		fmt.Printf(" %s: %s\n", file.RelPath, err)
-		f.totals.Errors.Add(file)
+		fmt.Printf(" %s: %s\n", dup.RelPath, err)
+		f.summary.set(dup.entry, stateFailed)
 		return false
 	}
+	f.summary.done(verb, dup, kept, hardlinked)
 	return true
 }
 
@@ -406,49 +442,50 @@ func (f *scanner) selectAndSwap(current, match *fileRecord, m matchFlag) (swapMa
 	return false, nil
 }
 
-func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err error) {
-	match, current, err := f.table.find(path, pathSuffix)
-
-	if current != nil {
-		f.totals.Files.Add(current)
+// markKept records that others were matched with r, which remains in place.
+func (f *scanner) markKept(r *fileRecord) {
+	state := stateKept
+	if f.options.Verb() == VerbNone {
+		state = stateMatched
+	} else if r.Protect(&f.options.Protect) {
+		state = stateProtected
 	}
+	f.summary.set(r.entry, state)
+}
 
-	m, ok := err.(matchFlag)
-	if !ok || m == fileIsIgnored || m == fileIsSkipped {
-		return current, err
-	}
-
-	if m == fileIsUnique || match == current || match.FilePath == current.FilePath {
-		if match.FilePath != current.FilePath {
-			fmt.Printf("%s: same file as %s, reached by another path; ignored\n", current.RelPath, match.RelPath)
-		}
-		f.totals.Unique.Add(current)
-		return current, fileIsIgnored
-	}
-
-	comparison := "=="
-	if m.has(matchHardlink) {
-		f.totals.Links.Add(current)
-		if f.options.IgnoreExistingLinks {
-			return current, fileIsIgnored
-		}
-		comparison = "<=>"
-	} else {
-		f.totals.Dupes.Add(current)
+func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
+	hardlinked := m.has(matchHardlink)
+	if hardlinked && f.options.IgnoreExistingLinks {
+		f.markKept(match)
+		f.summary.set(current.entry, stateLinked)
+		return
 	}
 
 	if f.options.Verbose || !current.Protect(&f.options.Protect) || !match.Protect(&f.options.Protect) {
+		comparison := "=="
+		if hardlinked {
+			comparison = "<=>"
+		}
 		fmt.Printf("%s %s %s (%s)\n", match.RelPath, comparison, current.RelPath, humanize.IBytes(uint64(current.Size())))
 	}
 
 	verb := f.options.Verb()
 	if verb == VerbNone {
-		return current, fileIsIgnored
+		f.markKept(match)
+		f.summary.matched(current, match, hardlinked)
+		return
 	}
 
 	swapMatch, err := f.selectAndSwap(current, match, m)
 	if err != nil {
-		return current, err
+		for _, r := range []*fileRecord{current, match} {
+			if r.Protect(&f.options.Protect) {
+				f.summary.set(r.entry, stateProtected)
+			} else if r == current || r.entry != nil && r.entry.state == stateUnmatched {
+				f.summary.set(r.entry, stateRestricted)
+			}
+		}
+		return
 	}
 
 	if swapMatch {
@@ -459,75 +496,47 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 		f.table.db.insert(current)
 		match, current = current, match
 	}
+	f.markKept(match)
 
 	// TODO handle uid and gid and perms
-	hardlinked := m.has(matchHardlink)
 	switch verb {
 	case VerbDelete:
-		if f.perform(current, func() error {
+		f.perform(verb, current, match, hardlinked, func() error {
 			fmt.Printf("  delete( %s )", current.RelPath)
 			if f.options.DryRun {
 				return noErrDryRun
 			}
 			return removeDuplicate(current, match, hardlinked)
-		}) {
-			f.countProcessed(verb, current, match, hardlinked)
-		}
+		})
 
 	case VerbSplitLinks:
-		if (hardlinked || f.options.CopyUnlinked) && f.replaceFile(verb, current, match) {
-			f.countProcessed(verb, current, match, hardlinked)
+		if hardlinked || f.options.CopyUnlinked {
+			f.replaceFile(verb, current, match, hardlinked)
 		}
 
 	case VerbClone, VerbMakeLinks:
-		if verb == VerbClone || !hardlinked {
-			if !f.replaceFile(verb, current, match) {
-				return current, fileIsIgnored
-			}
-			f.countProcessed(verb, current, match, hardlinked)
+		alreadyLinked := verb == VerbMakeLinks && hardlinked
+		if alreadyLinked {
+			f.summary.set(current.entry, stateLinked)
+		} else if !f.replaceFile(verb, current, match, hardlinked) {
+			return
 		}
 
 		// Were current previously the kept file, others may still be linked to it
 		for _, d := range current.dependents {
-			if verb == VerbMakeLinks && hardlinked {
+			if alreadyLinked {
 				match.dependents = append(match.dependents, d)
-				continue
-			}
-			if f.updateDependent(verb, d, match) {
+			} else if f.updateDependent(verb, d, match) {
 				match.addDependent(d.fileRecord, f.options.DryRun)
 			}
 		}
 		current.dependents = nil
-		match.addDependent(current, f.options.DryRun || verb == VerbMakeLinks && hardlinked)
-	}
-
-	return current, fileIsIgnored
-}
-
-func (f *scanner) countProcessed(verb verb, current, match *fileRecord, hardlinked bool) {
-	if f.options.DryRun {
-		f.totals.Skipped.Add(current)
-		return
-	}
-	f.totals.Processed.Add(current)
-
-	before := &f.totals.Dupes
-	if hardlinked {
-		before = &f.totals.Links
-	}
-	before.Remove(current)
-	switch verb {
-	case VerbMakeLinks:
-		f.totals.Links.Add(match)
-	case VerbSplitLinks:
-		f.totals.Dupes.Add(current)
-	case VerbClone:
-		f.totals.Cloned.Add(match)
+		match.addDependent(current, f.options.DryRun || alreadyLinked)
 	}
 }
 
 // replaceFile replaces dup with a hardlink, clone, or copy of kept.
-func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord) bool {
+func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord, hardlinked bool) bool {
 	name, create := "clone", cloneFile
 	switch verb {
 	case VerbMakeLinks:
@@ -536,7 +545,7 @@ func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord) bool {
 		name, create = "copy", copyFunc
 	}
 
-	return f.perform(dup, func() error {
+	return f.perform(verb, dup, kept, hardlinked, func() error {
 		fmt.Printf("  %s( %s => %s )", name, kept.RelPath, dup.RelPath)
 		if f.options.DryRun {
 			return noErrDryRun
@@ -575,10 +584,10 @@ func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord) bool {
 func (f *scanner) updateDependent(verb verb, d dependent, kept *fileRecord) bool {
 	if err := d.checkUnchanged(); err != nil {
 		fmt.Printf("%s: not updated, %s\n", d.RelPath, err)
-		f.totals.Errors.Add(d.fileRecord)
+		f.summary.set(d.entry, stateFailed)
 		return false
 	}
-	return f.replaceFile(verb, d.fileRecord, kept)
+	return f.replaceFile(verb, d.fileRecord, kept, false)
 }
 
 // copyFunc is a variable so that tests can simulate an incomplete copy.
@@ -615,105 +624,10 @@ func tempName(r *fileRecord) (string, error) {
 	return name, nil
 }
 
-func (f *scanner) Exit(code int) {
+// interrupt waits for the current operation to complete, prints the summary, and
+// ends the process.
+func (f *scanner) interrupt() {
 	f.Mutex.Destructive.Lock()
-	os.Exit(code)
-}
-
-type totals struct {
-	Started time.Time
-
-	Files  total
-	Unique total
-	Dupes  total
-	Cloned total
-	Links  total
-
-	Processed total
-	Skipped   total
-	Errors    total
-
-	// Hidden entries skipped during traversal; count only, never sized
-	Hidden total
-}
-
-type total struct {
-	count uint64
-	size  uint64
-}
-
-func (t *totals) PrettyFormat(v verb) string {
-	lines := []string{
-		fmt.Sprintf("%s elapsed", t.End()),
-	}
-
-	for _, x := range []struct {
-		total
-		suffix string
-	}{
-		{t.Files, "scanned"},
-		{t.Unique, "unique"},
-		{t.Links, "as hardlinks"},
-		{t.Cloned, "as clones"},
-		{t.Dupes, "duplicated"},
-		{},
-		{t.Processed, fmt.Sprintf("%s successfully", v.PastTense())},
-		{t.Skipped, "skipped"},
-		{t.Errors, "had errors"},
-	} {
-		if x.count != 0 {
-			lines = append(lines, fmt.Sprintf("%s %s", x.String(), x.suffix))
-		} else if x.suffix == "" {
-			lines = append(lines, "")
-		}
-	}
-	if hidden, _ := t.Hidden.Get(); hidden != 0 {
-		lines = append(lines, fmt.Sprintf("%s hidden entries skipped (use --include-hidden)", t.Hidden.CountString()))
-	}
-	if lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
-	}
-
-	return strings.Join(lines, "\n")
-}
-
-func (t *total) String() string {
-	count, size := t.Get()
-	return fmt.Sprintf("%d files (%s)", count, humanize.IBytes(size))
-}
-
-// CountString formats the count only, for totals that never track size
-func (t *total) CountString() string {
-	count, _ := t.Get()
-	return fmt.Sprintf("%d", count)
-}
-
-func (t *totals) Start() {
-	t.Started = time.Now()
-}
-
-func (t *totals) End() time.Duration {
-	return time.Since(t.Started)
-}
-
-func (t *total) Add(r *fileRecord) {
-	atomic.AddUint64(&t.count, 1)
-	if r != nil && r.Size() > 0 {
-		atomic.AddUint64(&t.size, uint64(r.Size()))
-	}
-}
-
-func (t *total) Remove(r *fileRecord) {
-	atomic.AddUint64(&t.count, uSubtract(1))
-	if r != nil && r.Size() > 0 {
-		atomic.AddUint64(&t.size, uSubtract(uint64(r.Size())))
-	}
-}
-
-func uSubtract(positive uint64) (negative uint64) {
-	return ^(positive - 1)
-}
-
-func (t *total) Get() (count, size uint64) {
-	return atomic.LoadUint64(&t.count), atomic.LoadUint64(&t.size)
+	fmt.Printf("\n%s\n", f.summary.Format(&f.options, true, nil))
+	os.Exit(1)
 }

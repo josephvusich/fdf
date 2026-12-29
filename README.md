@@ -101,7 +101,43 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
 
 ## Hidden Files
 
-Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. A summary of skipped hidden entries is printed with the totals at the end of each run.
+Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. Skipped hidden entries are counted in the summary at the end of each run.
+
+## Summary
+
+Each run ends with a summary of what became of every entry in each directory on the command line. An entry is a file, a symlink, or a directory that was not entered:
+
+```
+Dry run, nothing was changed (5ms)
+foo: 8 entries
+  4 would be deleted (20 B)
+  4 would be retained
+    1 unmatched (8 B)
+    1 empty
+    1 hidden (use --include-hidden)
+    1 symlink
+fizz: 2 entries
+  2 would be retained
+    2 protected (11 B)
+Would free up to 15 B
+```
+
+Each entry is counted once, so the lines for a directory add up to its total. The only entries that are not counted are OS metadata such as `.DS_Store`. If there are more than 10 directories, a single total is printed for all of them.
+
+| Line                            | Meaning                                                                       |
+|---------------------------------|-------------------------------------------------------------------------------|
+| `kept copy`                     | Other files were matched with this file, which remains in place               |
+| `unmatched`                     | No match was found                                                            |
+| `not hardlinked`                | As above, for `--copy`, which only considers hardlinks                        |
+| `protected`                     | Excluded from changes by `--protect`, regardless of whether it has a match    |
+| `already hardlinked`            | The file is already a hardlink of its match                                   |
+| `same file by another path`     | The file was already counted under a different path                           |
+| `duplicate, retained by …`      | The file has a match, but `--protect` or `--if-kept` does not permit a change |
+| `empty`, `too small to compare` | The file is smaller than `--minimum-size`                                     |
+| `could not be …`                | The operation failed; the error is printed when it occurs                     |
+| `not processed`                 | The run ended before the file was processed                                   |
+
+Space is only counted as freed once no hardlinks of a file remain. It is an upper limit, since files may already share data by other means, such as clones or snapshots.
 
 ## Checking What Would Be Left in a Folder
 
@@ -112,7 +148,7 @@ fdf -r --delete --dry-run --if-kept-dir fizz --protect-dir fizz --json-report re
   jq -r '.unmatched[] | select(startswith("'"$PWD"'/foo/"))' report.json
 ```
 
-This lists the files in `foo` that do not have a copy in `fizz`. If nothing is listed, all of the files that were compared would be deleted. `--if-kept-dir` only permits a file to be deleted if a copy remains in `fizz`, and `--protect-dir` prevents duplicates within `fizz` from being deleted as well.
+This lists the files in `foo` that do not have a copy in `fizz`. The summary shows how many entries would be retained in `foo`, including those that are not part of the report. If nothing is listed, all of the files that were compared would be deleted. `--if-kept-dir` only permits a file to be deleted if a copy remains in `fizz`, and `--protect-dir` prevents duplicates within `fizz` from being deleted as well.
 
 Copies that only exist within `foo` do not match each other, so all of them are listed. Empty files are also listed, unless `-z 0` is specified. Paths in the report are absolute, and `unmatched` includes any files in `fizz` that were not matched, hence the filter.
 

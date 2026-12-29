@@ -26,20 +26,18 @@ func main() {
 	go func() {
 		sig := <-sigs
 		fmt.Println("\nReceived", sig)
-		fmt.Printf("\n%s\n", scanner.totals.PrettyFormat(scanner.options.Verb()))
-		scanner.Exit(1)
+		scanner.interrupt()
 	}()
 
 	scanErr := scanner.Scan(dirs...)
 
-	fmt.Printf("\033[2K\n%s\n", scanner.totals.PrettyFormat(scanner.options.Verb()))
+	fmt.Printf("\033[2K\n%s\n", scanner.summary.Format(&scanner.options, false, scanErr))
 
 	if scanErr != nil {
 		if scanner.options.JsonReport != "" {
 			// Unmatched files may be missing, which would read as duplicates
 			fmt.Printf("Not writing %s, as the scan was not completed\n", scanner.options.JsonReport)
 		}
-		fmt.Printf("Finished with error: %s\n", scanErr)
 		os.Exit(1)
 	}
 

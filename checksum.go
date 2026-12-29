@@ -42,7 +42,7 @@ func (t *fileTable) Checksum(r *fileRecord, updateDB bool) error {
 	f, err := t.options.OpenFile(r.FilePath)
 	if err != nil {
 		r.FailedChecksum = err
-		t.totals.Errors.Add(r)
+		t.summary.set(r.entry, stateUnreadable)
 		fmt.Printf("%s: %s\n", r.RelPath, err)
 		return err
 	}
@@ -51,7 +51,7 @@ func (t *fileTable) Checksum(r *fileRecord, updateDB bool) error {
 	b, err := hwhChecksum(f)
 	if err != nil {
 		r.FailedChecksum = err
-		t.totals.Errors.Add(r)
+		t.summary.set(r.entry, stateUnreadable)
 		fmt.Printf("%s: %s\n", r.RelPath, err)
 		return err
 	}

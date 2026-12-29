@@ -229,8 +229,8 @@ func TestScanner_AliasedRoots(t *testing.T) {
 					assert.NoError(err)
 				}
 
-				assert.Equal(uint64(0), scanner.totals.Processed.count)
-				assert.Equal(uint64(0), scanner.totals.Links.count)
+				assert.Equal(uint64(0), totalsOf(scanner).Processed.count)
+				assert.Equal(uint64(0), totalsOf(scanner).Links.count)
 				assert.Equal([]string{"f"}, dirNames(assert, "real/sub"))
 			})
 		})
@@ -247,8 +247,8 @@ func TestScanner_DeleteHardlinks(t *testing.T) {
 
 		scanner := newScanner()
 		assert.NoError(scanner.Scan(scanner.options.ParseArgs([]string{"fdf", "-rd", "a", "b"})...))
-		assert.Equal(uint64(2), scanner.totals.Processed.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
+		assert.Equal(uint64(2), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
 		assert.Equal(1, len(dirNames(assert, "a"))+len(dirNames(assert, "b")))
 	})
 }

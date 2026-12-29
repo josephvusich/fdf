@@ -6,7 +6,6 @@ import (
 	"io/ioutil"
 	"os"
 	"path/filepath"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -95,23 +94,23 @@ func TestScanner_NoVerb(t *testing.T) {
 		scanner.options.minSize = 1
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(16), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(6), scanner.totals.Unique.count)
-		assert.Equal(uint64(33), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(10), scanner.totals.Dupes.count)
-		assert.Equal(uint64(40), scanner.totals.Dupes.size)
-		assert.Equal(uint64(0), scanner.totals.Processed.count)
-		assert.Equal(uint64(0), scanner.totals.Processed.size)
-		assert.Equal(uint64(6), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(16), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(4), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(25), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(12), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(48), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(6), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		validate(l)
 	})
 }
@@ -126,23 +125,23 @@ func TestScanner_LinkUnlink(t *testing.T) {
 		scanner.options.MatchMode = matchContent
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(7), scanner.totals.Unique.count)
-		assert.Equal(uint64(33), scanner.totals.Unique.size)
-		assert.Equal(uint64(15), scanner.totals.Links.count)
-		assert.Equal(uint64(40), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(15), scanner.totals.Processed.count)
-		assert.Equal(uint64(40), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(7), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(33), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(15), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(40), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(15), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(40), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		validate(l)
 
 		// Validate hardlink behavior
@@ -168,23 +167,23 @@ func TestScanner_LinkUnlink(t *testing.T) {
 		scanner.options.MatchMode = matchContent
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(115), scanner.totals.Files.size)
-		assert.Equal(uint64(7), scanner.totals.Unique.count)
-		assert.Equal(uint64(40), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(15), scanner.totals.Dupes.count)
-		assert.Equal(uint64(75), scanner.totals.Dupes.size)
-		assert.Equal(uint64(15), scanner.totals.Processed.count)
-		assert.Equal(uint64(75), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(115), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(7), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(40), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(15), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(75), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(15), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(75), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		validate(l)
 
 		// Validate hardlink split
@@ -259,23 +258,23 @@ func TestScanner_Delete(t *testing.T) {
 		scanner.options.MatchMode = matchContent
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(7), scanner.totals.Unique.count)
-		assert.Equal(uint64(33), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(15), scanner.totals.Processed.count)
-		assert.Equal(uint64(40), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(7), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(33), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(15), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(40), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"a/bar":         "bar\n",
@@ -300,23 +299,23 @@ func TestScanner_DeleteProtect(t *testing.T) {
 		assert.Equal(matchContent, scanner.options.MatchMode)
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(13), scanner.totals.Unique.count)
-		assert.Equal(uint64(49), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(9), scanner.totals.Processed.count)
-		assert.Equal(uint64(24), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(13), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(9), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(24), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"a/diffContent": "fizz\n",
@@ -347,23 +346,23 @@ func TestScanner_NameSize(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(12), scanner.totals.Unique.count)
-		assert.Equal(uint64(44), scanner.totals.Unique.size)
-		assert.Equal(uint64(10), scanner.totals.Links.count)
-		assert.Equal(uint64(29), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(10), scanner.totals.Processed.count)
-		assert.Equal(uint64(29), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(12), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(44), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(10), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(29), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(10), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(29), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.diffContent[1] = l.diffContent[0]
 		validate(l)
 	})
@@ -379,23 +378,23 @@ func TestScanner_NameContent(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(13), scanner.totals.Unique.count)
-		assert.Equal(uint64(49), scanner.totals.Unique.size)
-		assert.Equal(uint64(9), scanner.totals.Links.count)
-		assert.Equal(uint64(24), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(9), scanner.totals.Processed.count)
-		assert.Equal(uint64(24), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(13), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(9), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(24), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(9), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(24), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		validate(l)
 	})
 }
@@ -433,23 +432,23 @@ func TestScanner_CopyNameContent(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(16), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(7), scanner.totals.Unique.count)
-		assert.Equal(uint64(37), scanner.totals.Unique.size)
-		assert.Equal(uint64(9), scanner.totals.Links.count)
-		assert.Equal(uint64(36), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(9), scanner.totals.Processed.count)
-		assert.Equal(uint64(36), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(16), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(7), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(37), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(9), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(36), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(9), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(36), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		validate(l)
 	})
 }
@@ -487,23 +486,23 @@ func TestScanner_NameSuffix(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(16), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(8), scanner.totals.Unique.count)
-		assert.Equal(uint64(41), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(8), scanner.totals.Processed.count)
-		assert.Equal(uint64(32), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(16), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(8), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(41), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(8), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(32), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"a/bar":         "bar\n",
@@ -529,25 +528,25 @@ func TestScanner_NameOnly(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(11), scanner.totals.Unique.count)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(11), totalsOf(scanner).Unique.count)
 		// this might change by one if the other file is found first
-		assert.Equal(uint64(36), scanner.totals.Unique.size)
-		assert.Equal(uint64(11), scanner.totals.Links.count)
-		assert.Equal(uint64(36), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(11), scanner.totals.Processed.count)
+		assert.Equal(uint64(36), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(11), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(37), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(11), totalsOf(scanner).Processed.count)
 		// this will be one larger than Unique size because b/diffSize becomes smaller
-		assert.Equal(uint64(37), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		assert.Equal(uint64(37), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.diffContent[1] = l.diffContent[0]
 		l.diffSize[1] = l.diffSize[0]
 		validate(l)
@@ -564,23 +563,23 @@ func TestScanner_SizeOnly(t *testing.T) {
 		scanner.options.Recursive = true
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(22), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(5), scanner.totals.Unique.count)
-		assert.Equal(uint64(24), scanner.totals.Unique.size)
-		assert.Equal(uint64(17), scanner.totals.Links.count)
-		assert.Equal(uint64(49), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(17), scanner.totals.Processed.count)
-		assert.Equal(uint64(49), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(22), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(5), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(24), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(17), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(17), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.content["foo"] = l.content["bar"]
 		l.content["foo2"] = l.content["bar"]
 		l.content["foo3"] = l.content["bar"]
@@ -599,23 +598,23 @@ func TestScanner_SkipHeader(t *testing.T) {
 		scanner.options.SkipHeader = 3
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(16), scanner.totals.Files.count)
-		assert.Equal(uint64(73), scanner.totals.Files.size)
-		assert.Equal(uint64(4), scanner.totals.Unique.count)
-		assert.Equal(uint64(24), scanner.totals.Unique.size)
-		assert.Equal(uint64(12), scanner.totals.Links.count)
-		assert.Equal(uint64(49), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(12), scanner.totals.Processed.count)
-		assert.Equal(uint64(49), scanner.totals.Processed.size)
-		assert.Equal(uint64(6), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(16), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(73), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(4), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(24), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(12), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(12), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(49), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(6), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.content["foo"] = l.content["bar"]
 		l.content["foo2"] = l.content["bar"]
 		l.content["foo3"] = l.content["bar"]
@@ -649,23 +648,23 @@ func TestScanner_Parent(t *testing.T) {
 		assert.Equal(matchContent|matchParent, scanner.options.MatchMode)
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(12), scanner.totals.Files.count)
-		assert.Equal(uint64(48), scanner.totals.Files.size)
-		assert.Equal(uint64(4), scanner.totals.Unique.count)
-		assert.Equal(uint64(16), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(8), scanner.totals.Processed.count)
-		assert.Equal(uint64(32), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(12), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(48), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(4), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(16), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(8), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(32), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"bar/a/fizz1": "fizz",
@@ -702,23 +701,23 @@ func TestScanner_Path(t *testing.T) {
 		assert.Equal(matchContent|matchParent|matchPathSuffix, scanner.options.MatchMode)
 
 		assert.NoError(scanner.Scan())
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(12), scanner.totals.Files.count)
-		assert.Equal(uint64(48), scanner.totals.Files.size)
-		assert.Equal(uint64(8), scanner.totals.Unique.count)
-		assert.Equal(uint64(32), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(4), scanner.totals.Processed.count)
-		assert.Equal(uint64(16), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(12), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(48), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(8), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(32), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(4), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(16), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"foo/a/fizz1": "fizz",
@@ -759,23 +758,23 @@ func TestScanner_PathSuffix(t *testing.T) {
 		assert.Equal(matchContent|matchParent|matchPathSuffix, scanner.options.MatchMode)
 
 		assert.NoError(scanner.Scan("./foo", "./bar"))
-		fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-		assert.Equal(uint64(12), scanner.totals.Files.count)
-		assert.Equal(uint64(48), scanner.totals.Files.size)
-		assert.Equal(uint64(4), scanner.totals.Unique.count)
-		assert.Equal(uint64(16), scanner.totals.Unique.size)
-		assert.Equal(uint64(0), scanner.totals.Links.count)
-		assert.Equal(uint64(0), scanner.totals.Links.size)
-		assert.Equal(uint64(0), scanner.totals.Cloned.count)
-		assert.Equal(uint64(0), scanner.totals.Cloned.size)
-		assert.Equal(uint64(0), scanner.totals.Dupes.count)
-		assert.Equal(uint64(0), scanner.totals.Dupes.size)
-		assert.Equal(uint64(8), scanner.totals.Processed.count)
-		assert.Equal(uint64(32), scanner.totals.Processed.size)
-		assert.Equal(uint64(0), scanner.totals.Skipped.count)
-		assert.Equal(uint64(0), scanner.totals.Skipped.size)
-		assert.Equal(uint64(0), scanner.totals.Errors.count)
-		assert.Equal(uint64(0), scanner.totals.Errors.size)
+		fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+		assert.Equal(uint64(12), totalsOf(scanner).Files.count)
+		assert.Equal(uint64(48), totalsOf(scanner).Files.size)
+		assert.Equal(uint64(4), totalsOf(scanner).Unique.count)
+		assert.Equal(uint64(16), totalsOf(scanner).Unique.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Links.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Cloned.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Dupes.size)
+		assert.Equal(uint64(8), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(32), totalsOf(scanner).Processed.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Skipped.size)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Errors.size)
 		l.contentOverride = true
 		l.content = map[string]string{
 			"foo/a/fizz1": "fizz",
@@ -918,8 +917,8 @@ func TestScanner_Symlinks(t *testing.T) {
 			scanner.options.Recursive = true
 
 			assert.NoError(scanner.Scan())
-			assert.Equal(uint64(1), scanner.totals.Files.count)
-			assert.Equal(uint64(0), scanner.totals.Dupes.count)
+			assert.Equal(uint64(1), totalsOf(scanner).Files.count)
+			assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
 		})
 	})
 
@@ -941,8 +940,8 @@ func TestScanner_Symlinks(t *testing.T) {
 			scanner.options.Recursive = true
 
 			assert.NoError(scanner.Scan())
-			assert.Equal(uint64(1), scanner.totals.Files.count)
-			assert.Equal(uint64(0), scanner.totals.Dupes.count)
+			assert.Equal(uint64(1), totalsOf(scanner).Files.count)
+			assert.Equal(uint64(0), totalsOf(scanner).Dupes.count)
 		})
 	})
 
@@ -966,8 +965,8 @@ func TestScanner_Symlinks(t *testing.T) {
 			scanner.options.Recursive = true
 
 			assert.NoError(scanner.Scan())
-			assert.Equal(uint64(2), scanner.totals.Files.count)
-			assert.Equal(uint64(1), scanner.totals.Processed.count)
+			assert.Equal(uint64(2), totalsOf(scanner).Files.count)
+			assert.Equal(uint64(1), totalsOf(scanner).Processed.count)
 
 			// Symlink still exists
 			linfo, err := os.Lstat(linkPath)
@@ -996,8 +995,8 @@ func TestScanner_Symlinks(t *testing.T) {
 			scanner.options.Recursive = true
 
 			assert.NoError(scanner.Scan())
-			assert.Equal(uint64(2), scanner.totals.Files.count)
-			assert.Equal(uint64(1), scanner.totals.Processed.count)
+			assert.Equal(uint64(2), totalsOf(scanner).Files.count)
+			assert.Equal(uint64(1), totalsOf(scanner).Processed.count)
 
 			// Symlink still exists and is still a symlink
 			linfo, err := os.Lstat(linkPath)
@@ -1012,43 +1011,6 @@ func TestScanner_Symlinks(t *testing.T) {
 			assert.True(os.SameFile(aInfo, bInfo))
 		})
 	})
-}
-
-func TestUSubtract(t *testing.T) {
-	assert := require.New(t)
-
-	// 5 - 1 = 4
-	var x uint64 = 5
-	atomic.AddUint64(&x, uSubtract(1))
-	assert.Equal(uint64(4), x)
-
-	// n - n = 0
-	x = 42
-	atomic.AddUint64(&x, uSubtract(42))
-	assert.Equal(uint64(0), x)
-
-	// uSubtract(0) is identity (adding 0)
-	assert.Equal(uint64(0), uSubtract(0))
-}
-
-func TestTotal_AddRemoveGet(t *testing.T) {
-	assert := require.New(t)
-
-	var tot total
-
-	r1 := &fileRecord{FileInfo: &fakeStat{size: 100}}
-	r2 := &fileRecord{FileInfo: &fakeStat{size: 200}}
-
-	tot.Add(r1)
-	tot.Add(r2)
-	count, size := tot.Get()
-	assert.Equal(uint64(2), count)
-	assert.Equal(uint64(300), size)
-
-	tot.Remove(r1)
-	count, size = tot.Get()
-	assert.Equal(uint64(1), count)
-	assert.Equal(uint64(200), size)
 }
 
 func TestScanner_Hidden(t *testing.T) {
@@ -1072,10 +1034,10 @@ func TestScanner_Hidden(t *testing.T) {
 			hidden        uint64
 		}{
 			{"default skips hidden dir", false, false, []string{"./a"}, 1, 0, 1},
-			{"--include-hidden scans hidden dir", true, false, []string{"./a"}, 2, 1, 0},
-			{"explicit hidden root always scanned", false, false, []string{"./a/.foo", "./a/bar"}, 2, 1, 0},
+			{"--include-hidden scans hidden dir", true, false, []string{"./a"}, 2, 2, 0},
+			{"explicit hidden root always scanned", false, false, []string{"./a/.foo", "./a/bar"}, 2, 2, 0},
 			{"silentSkip names not counted as hidden", false, true, []string{"./a"}, 1, 0, 1},
-			{"--include-hidden still skips silentSkip names", true, true, []string{"./a"}, 2, 1, 0},
+			{"--include-hidden still skips silentSkip names", true, true, []string{"./a"}, 2, 2, 0},
 		}
 
 		for _, c := range cases {
@@ -1092,11 +1054,11 @@ func TestScanner_Hidden(t *testing.T) {
 			scanner.options.minSize = 1
 
 			assert.NoError(scanner.Scan(c.dirs...))
-			fmt.Println(scanner.totals.PrettyFormat(scanner.options.Verb()))
-			assert.Equal(c.files, scanner.totals.Files.count, c.name)
-			assert.Equal(c.dupes, scanner.totals.Dupes.count, c.name)
-			assert.Equal(c.hidden, scanner.totals.Hidden.count, c.name)
-			assert.Equal(uint64(0), scanner.totals.Errors.count, c.name)
+			fmt.Println(scanner.summary.Format(&scanner.options, false, nil))
+			assert.Equal(c.files, totalsOf(scanner).Files.count, c.name)
+			assert.Equal(c.dupes, totalsOf(scanner).Dupes.count, c.name)
+			assert.Equal(c.hidden, totalsOf(scanner).Hidden.count, c.name)
+			assert.Equal(uint64(0), totalsOf(scanner).Errors.count, c.name)
 		}
 
 		assert.NoError(os.RemoveAll(filepath.Join("a", "bar", ".DS_Store")))
@@ -1135,8 +1097,8 @@ func TestScanner_SkipWindow(t *testing.T) {
 				scanner := newScanner()
 				assert.NoError(scanner.Scan(scanner.options.ParseArgs([]string{"fdf", "--delete",
 					"--skip-header", fmt.Sprint(c.header), "--skip-footer", fmt.Sprint(c.footer)})...))
-				assert.Equal(c.expectProcessed, scanner.totals.Processed.count)
-				assert.Equal(uint64(0), scanner.totals.Errors.count)
+				assert.Equal(c.expectProcessed, totalsOf(scanner).Processed.count)
+				assert.Equal(uint64(0), totalsOf(scanner).Errors.count)
 				assert.Len(dirNames(assert, "."), 2-int(c.expectProcessed))
 			})
 		})
@@ -1154,8 +1116,8 @@ func TestScanner_IncompleteCopy(t *testing.T) {
 
 		scanner := newScanner()
 		assert.NoError(scanner.Scan(scanner.options.ParseArgs([]string{"fdf", "--copy"})...))
-		assert.Equal(uint64(0), scanner.totals.Processed.count)
-		assert.Equal(uint64(1), scanner.totals.Errors.count)
+		assert.Equal(uint64(0), totalsOf(scanner).Processed.count)
+		assert.Equal(uint64(1), totalsOf(scanner).Errors.count)
 		assert.Equal([]string{"a", "b"}, dirNames(assert, "."))
 		for _, name := range []string{"a", "b"} {
 			b, err := os.ReadFile(name)
@@ -1178,7 +1140,7 @@ func scanFiles(assert *require.Assertions, files map[string]string, links map[st
 	for i := 0; i < runs; i++ {
 		last = newScanner()
 		assert.NoError(last.Scan(last.options.ParseArgs(append([]string{"fdf", "-r"}, args...))...))
-		assert.Equal(uint64(0), last.totals.Errors.count)
+		assert.Equal(uint64(0), totalsOf(last).Errors.count)
 	}
 	assert.NoError(filepath.Walk(".", func(path string, info os.FileInfo, err error) error {
 		if err == nil && !info.IsDir() {
@@ -1293,7 +1255,7 @@ func TestScanner_IfKept(t *testing.T) {
 
 					remaining, s = scanFiles(assert, nil, nil, 1, append([]string{"--delete"}, args...)...)
 					assert.Equal(c.remaining, remaining, "second run")
-					assert.Equal(uint64(0), s.totals.Processed.count, "second run")
+					assert.Equal(uint64(0), totalsOf(s).Processed.count, "second run")
 				})
 			})
 		}
@@ -1308,7 +1270,7 @@ func TestScanner_IfKeptLink(t *testing.T) {
 				files := map[string]string{"foo/1": "x", "foo/2": "x", "foo/3": "x", "foo/a": "y", "foo/b": "y", "zfizz/1": "x"}
 				args := append([]string{"--link", "--if-kept-dir", "zfizz"}, roots...)
 				_, s := scanFiles(assert, files, nil, 1, args...)
-				assert.Equal(uint64(3), s.totals.Processed.count)
+				assert.Equal(uint64(3), totalsOf(s).Processed.count)
 
 				same := func(a, b string) bool {
 					sa, err := os.Stat(a)
@@ -1323,12 +1285,12 @@ func TestScanner_IfKeptLink(t *testing.T) {
 				assert.False(same("foo/a", "foo/b"), "neither may be kept")
 
 				_, s = scanFiles(assert, nil, nil, 1, args...)
-				assert.Equal(uint64(0), s.totals.Processed.count, "second run")
+				assert.Equal(uint64(0), totalsOf(s).Processed.count, "second run")
 
 				// --copy undoes it, again leaving pairs without a kept file alone
 				args[0] = "--copy"
 				_, s = scanFiles(assert, nil, map[string]string{"foo/c": "foo/a"}, 1, args...)
-				assert.Equal(uint64(3), s.totals.Processed.count)
+				assert.Equal(uint64(3), totalsOf(s).Processed.count)
 				for _, f := range []string{"foo/1", "foo/2", "foo/3"} {
 					assert.False(same(f, "zfizz/1"), f)
 				}
@@ -1343,10 +1305,10 @@ func TestScanner_IfKeptTotals(t *testing.T) {
 	setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
 		files := map[string]string{"foo/1": "x", "foo/2": "x", "foo/.hidden": "x", "foo/empty": "", "foo/only": "yy", "zfizz/1": "x"}
 		_, s := scanFiles(assert, files, nil, 1, "--if-kept-dir", "zfizz", "foo", "zfizz")
-		assert.Equal(total{4, 5}, s.totals.Files)
-		assert.Equal(total{2, 3}, s.totals.Unique)
-		assert.Equal(total{2, 2}, s.totals.Dupes)
-		assert.Equal(total{1, 0}, s.totals.Skipped)
-		assert.Equal(uint64(1), s.totals.Hidden.count)
+		assert.Equal(testTotal{4, 5}, totalsOf(s).Files)
+		assert.Equal(testTotal{1, 2}, totalsOf(s).Unique)
+		assert.Equal(testTotal{3, 3}, totalsOf(s).Dupes)
+		assert.Equal(testTotal{1, 0}, totalsOf(s).Skipped)
+		assert.Equal(uint64(1), totalsOf(s).Hidden.count)
 	})
 }

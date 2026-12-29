@@ -25,7 +25,7 @@ type fileTable struct {
 	termWidth int
 
 	options *options
-	totals  *totals
+	summary *summary
 
 	pairs     [][]string
 	namePairs [][]string
@@ -34,11 +34,11 @@ type fileTable struct {
 	tooSmall []string
 }
 
-func newFileTable(o *options, t *totals) *fileTable {
+func newFileTable(o *options, s *summary) *fileTable {
 	return &fileTable{
 		db:      newDB(),
 		options: o,
-		totals:  t,
+		summary: s,
 	}
 }
 
@@ -79,6 +79,12 @@ type fileRecord struct {
 	// Files that share this file's data, by way of --link or --clone. If another
 	// file is kept instead of this one, they must be updated as well.
 	dependents []dependent
+
+	// Position in the summary, nil if not tracked
+	entry *entry
+
+	// See spaceTracker
+	inode *inode
 }
 
 type dependent struct {

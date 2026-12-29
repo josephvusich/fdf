@@ -113,7 +113,7 @@ func TestScanner_LinkAll(t *testing.T) {
 				assert.Equal(c.expect, inodeGroups(assert, paths))
 
 				_, s := scanFiles(assert, nil, nil, 1, args...)
-				assert.Equal(uint64(0), s.totals.Processed.count, "second run")
+				assert.Equal(uint64(0), totalsOf(s).Processed.count, "second run")
 
 				for _, path := range paths {
 					b, err := os.ReadFile(path)
