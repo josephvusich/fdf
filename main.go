@@ -18,7 +18,11 @@ func main() {
 	dirs := scanner.options.ParseArgs(os.Args)
 
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+	stop := []os.Signal{syscall.SIGINT, syscall.SIGTERM}
+	if !signal.Ignored(syscall.SIGHUP) { // ignored when started by nohup
+		stop = append(stop, syscall.SIGHUP)
+	}
+	signal.Notify(sigs, stop...)
 	go func() {
 		sig := <-sigs
 		fmt.Println("\nReceived", sig)
