@@ -89,6 +89,7 @@ func TestWriteReport_Unmatched(t *testing.T) {
 				assert.NoError(err)
 				var r report.Report
 				assert.NoError(json.Unmarshal(data, &r))
+				assert.NotNil(r.Unmatched)
 				var names []string
 				for _, path := range r.Unmatched {
 					names = append(names, filepath.Base(path))

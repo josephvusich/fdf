@@ -16,8 +16,9 @@ func writeReport(path string, pairs, namePairs [][]string, tooSmall []string, db
 
 	fmt.Printf("Writing %s...\n", path)
 
-	// Files that were too small to compare have no known match either
-	unmatched := slices.Clone(tooSmall)
+	// Files that were too small to compare have no known match either. The list
+	// is written as [] when empty, since tools such as jq cannot iterate null.
+	unmatched := append([]string{}, tooSmall...)
 	for _, r := range db.allRecords() {
 		if !r.everMatchedContent {
 			unmatched = append(unmatched, r.FilePath)
