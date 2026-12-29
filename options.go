@@ -272,7 +272,8 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 				"        [--protect PATTERN] [--unprotect PATTERN] [directory ...]\n\n"+
 				"       If no directories are given, the scan list is auto-filled from any\n"+
 				"       *-dir options other than --exclude-dir, else the current directory\n"+
-				"       is scanned. Every *-dir option must overlap a scanned directory.\n\n")
+				"       is scanned. Every *-dir option must overlap a scanned directory, and\n"+
+				"       must reach it by the same path.\n\n")
 		fs.PrintDefaults()
 	}
 	fs.Usage = func() {}
@@ -456,7 +457,12 @@ func globMatcherFromDir(dir string) (matchers.Matcher, error) {
 	if !st.IsDir() {
 		return nil, fmt.Errorf("not a directory: %s", dir)
 	}
-	return glob.NewMatcher(filepath.Join(abs, "**", "*"))
+	return glob.NewMatcher(dirPattern(abs))
+}
+
+// dirPattern returns the glob for all files inside dir, which must be absolute
+func dirPattern(dir string) string {
+	return filepath.Join(dir, "**", "*")
 }
 
 // dirFlagArg records a single --*-dir flag occurrence, in flag order.
@@ -509,7 +515,7 @@ func isPathAncestor(ancestor, descendant string) bool {
 
 // resolveScanDirs determines the effective scan roots and validates that
 // every --*-dir flag value overlaps (equals, contains, or is contained by)
-// at least one of them.
+// at least one of them, and matches the paths of the files it contains.
 //
 // If positionals is non-empty it is returned verbatim (no auto-fill).
 // Otherwise the list is auto-filled from the seeding -dir flags in flag
@@ -583,12 +589,77 @@ func resolveScanDirs(positionals []string, dirFlags []dirFlagArg, wd string, rec
 		if !overlaps {
 			errs = append(errs, fmt.Errorf("--%s \"%s\" does not overlap any scanned directory (scanned: %s)",
 				d.flagName, d.value, strings.Join(display, ", ")))
+			continue
+		}
+		for i, r := range roots {
+			if err := checkDirFlag(d, a, r, display[i], recursive); err != nil {
+				errs = append(errs, err)
+				break
+			}
 		}
 	}
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
 	return dirs, nil
+}
+
+// checkDirFlag returns an error if files that are inside both dir and root are
+// scanned by a path that the flag does not match, e.g., --protect-dir
+// "link/photos" when "photos" is scanned and link is a symlink. Were this
+// permitted, the flag would have no effect on those files.
+func checkDirFlag(d dirFlagArg, dir, root, rootDisplay string, recursive bool) error {
+	scanned, tail := scannedPath(dir, root, recursive)
+	if scanned == "" {
+		return nil
+	}
+
+	m, err := glob.NewMatcher(dirPattern(dir))
+	if err != nil {
+		return err
+	}
+	if m.Match(scanned) {
+		return nil
+	}
+	if isPathAncestor(dir, scanned) {
+		return fmt.Errorf("--%s \"%s\" is not supported, since its name contains pattern characters", d.flagName, d.value)
+	}
+	return fmt.Errorf("--%s \"%s\" has no effect on files scanned as \"%s\"; use the scanned path instead",
+		d.flagName, d.value, filepath.Join(rootDisplay, tail))
+}
+
+// scannedPath returns the path by which a file inside both dir and root would
+// be scanned, along with the part of its directory below root. The path is
+// empty if they have no files in common.
+func scannedPath(dir, root string, recursive bool) (path, tail string) {
+	// Symlinks are not followed, including when listed as a root
+	st, err := os.Lstat(root)
+	if err != nil || st.Mode()&os.ModeSymlink != 0 {
+		return "", ""
+	}
+	dirAncestors, rootAncestors := pathAncestors(dir), pathAncestors(root)
+	if len(dirAncestors) == 0 || len(rootAncestors) == 0 {
+		return "", ""
+	}
+
+	const anyFile = "f"
+	for depth, a := range dirAncestors {
+		if depth > 0 && !recursive {
+			break
+		}
+		if os.SameFile(rootAncestors[0].info, a.info) {
+			return filepath.Join(root, a.tail, anyFile), a.tail
+		}
+	}
+	for _, a := range rootAncestors {
+		if os.SameFile(dirAncestors[0].info, a.info) {
+			if st.IsDir() {
+				return filepath.Join(root, anyFile), ""
+			}
+			return root, ""
+		}
+	}
+	return "", ""
 }
 
 func (o *options) globPattern() string {

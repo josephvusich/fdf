@@ -106,12 +106,12 @@ type scanRoot struct {
 	isDir bool
 
 	// The root itself, followed by each of its parents, with symlinks resolved
-	ancestors []rootAncestor
+	ancestors []pathAncestor
 }
 
-type rootAncestor struct {
+type pathAncestor struct {
 	info os.FileInfo
-	tail string // path from this ancestor down to the root
+	tail string // path from this ancestor down to the original path
 }
 
 // checkAliasedRoots returns an error if two roots would scan the same files
@@ -138,7 +138,7 @@ func checkAliasedRoots(dirs []string, recursive bool) error {
 		if err != nil || st.Mode()&os.ModeSymlink != 0 {
 			continue
 		}
-		roots = append(roots, &scanRoot{typed: d, abs: abs, isDir: st.IsDir(), ancestors: rootAncestors(abs)})
+		roots = append(roots, &scanRoot{typed: d, abs: abs, isDir: st.IsDir(), ancestors: pathAncestors(abs)})
 	}
 
 	for _, outer := range roots {
@@ -163,7 +163,9 @@ func checkAliasedRoots(dirs []string, recursive bool) error {
 	return nil
 }
 
-func rootAncestors(abs string) (ancestors []rootAncestor) {
+// pathAncestors returns abs and each of its parents, nearest first, with
+// symlinks resolved. The result is empty if abs does not exist.
+func pathAncestors(abs string) (ancestors []pathAncestor) {
 	path, err := filepath.EvalSymlinks(abs)
 	if err != nil {
 		path = abs
@@ -174,7 +176,7 @@ func rootAncestors(abs string) (ancestors []rootAncestor) {
 		if err != nil {
 			return ancestors
 		}
-		ancestors = append(ancestors, rootAncestor{info: info, tail: tail})
+		ancestors = append(ancestors, pathAncestor{info: info, tail: tail})
 
 		parent := filepath.Dir(path)
 		if parent == path {

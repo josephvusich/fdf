@@ -194,7 +194,7 @@ func TestScanner_AliasedRoots(t *testing.T) {
 	}{
 		{name: "symlinked parent", dirs: []string{"real", "link/real"}, expectErr: true},
 		{name: "symlinked parent, listed first", dirs: []string{"link/real", "real"}, expectErr: true},
-		{name: "symlinked parent, protected", dirs: []string{"link/real", "real"}, args: []string{"--protect-dir", "real"}, expectErr: true},
+		{name: "symlinked parent, protected", dirs: []string{"link/real", "real"}, args: []string{"--protect", "real/**/*"}, expectErr: true},
 		{name: "symlinked parent, not recursive", dirs: []string{"real/sub", "link/real/sub"}, nonRecursive: true, expectErr: true},
 		{name: "nested through a symlink", dirs: []string{"real", "link/real/sub"}, expectErr: true},
 		{name: "nested file through a symlink", dirs: []string{"real", "link/real/sub/f"}, expectErr: true},

@@ -355,3 +355,60 @@ func TestOptions_OpenFile(t *testing.T) {
 		assert.Equal(c.expect, string(b), "%+v", c)
 	}
 }
+
+func TestResolveScanDirs_DirFlagPath(t *testing.T) {
+	const noEffect, unsupported = "has no effect on files scanned as", "contains pattern characters"
+	cases := []struct {
+		name         string
+		dir          string
+		roots        []string
+		nonRecursive bool
+		expectErr    string
+	}{
+		{name: "same path", dir: "photos", roots: []string{"."}},
+		{name: "default root", dir: "photos"},
+		{name: "same path, unclean", dir: "./photos/../photos/", roots: []string{"."}},
+		{name: "through a symlink", dir: "link/photos", roots: []string{"."}, expectErr: noEffect + ` "photos"`},
+		{name: "through a symlink, default root", dir: "link/photos", expectErr: noEffect},
+		{name: "subdirectory through a symlink", dir: "link/photos/sub", roots: []string{"."}, expectErr: noEffect + ` "photos/sub"`},
+		{name: "dir is a symlink", dir: "current", roots: []string{"."}, expectErr: noEffect + ` "photos"`},
+		{name: "second root", dir: "photos", roots: []string{"photos", "link/photos/sub"}, expectErr: noEffect + ` "link/photos/sub"`},
+		{name: "root inside dir through a symlink", dir: "link", roots: []string{"link/other", "photos"}, expectErr: noEffect + ` "photos"`},
+		{name: "file root inside dir through a symlink", dir: "photos", roots: []string{"photos", "link/photos/f"}, expectErr: noEffect + ` "link/photos/f"`},
+		{name: "both through the same symlink", dir: "link/photos", roots: []string{"link/photos"}},
+		{name: "both through the same symlink, nested", dir: "link/photos", roots: []string{"link/photos/sub"}},
+		{name: "root through a symlink inside dir", dir: ".", roots: []string{"link/photos"}},
+		{name: "not scanned without --recursive", dir: "link/photos", roots: []string{"."}, nonRecursive: true},
+		{name: "same directory without --recursive", dir: "link", roots: []string{"."}, nonRecursive: true, expectErr: noEffect},
+		{name: "symlinked root is not scanned", dir: "photos", roots: []string{"current", "photos"}},
+		{name: "symlink out of the root", dir: "photos/out", roots: []string{"photos"}},
+		{name: "brackets", dir: "photos [2020]", roots: []string{"."}},
+		{name: "braces", dir: "a{b,c}", roots: []string{"."}, expectErr: unsupported},
+		{name: "root inside braces", dir: "a{b,c}", roots: []string{"a{b,c}/sub"}, expectErr: unsupported},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				for _, d := range []string{"photos/sub", "other", "photos [2020]", "a{b,c}/sub"} {
+					assert.NoError(os.MkdirAll(d, 0755))
+				}
+				assert.NoError(os.WriteFile("photos/f", []byte("x"), 0644))
+				assert.NoError(os.Symlink(".", "link"))
+				assert.NoError(os.Symlink("photos", "current"))
+				assert.NoError(os.Symlink(filepath.Join("..", "other"), "photos/out"))
+
+				wd, err := os.Getwd()
+				assert.NoError(err)
+				_, err = resolveScanDirs(c.roots, []dirFlagArg{{flagName: "protect-dir", value: c.dir}}, wd, !c.nonRecursive)
+				if c.expectErr == "" {
+					assert.NoError(err)
+					return
+				}
+				assert.Error(err)
+				assert.Contains(filepath.ToSlash(err.Error()), c.expectErr)
+			})
+		})
+	}
+}

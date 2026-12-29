@@ -5,7 +5,7 @@ Files and directories whose names begin with `.` are skipped during traversal un
 
 ## Safety
 
-A file that is reachable by two paths is not a duplicate of itself. If two directories on the command line reach the same files by different paths (e.g., `photos` and `link/photos`, where `link` is a symlink), `fdf` exits with an error before scanning, since `--protect` rules match on the path. Listing a directory twice, or alongside one of its subdirectories, is permitted.
+A file that is reachable by two paths is not a duplicate of itself. If two directories on the command line reach the same files by different paths (e.g., `photos` and `link/photos`, where `link` is a symlink), `fdf` exits with an error before scanning, since `--protect` rules match on the path. Listing a directory twice, or alongside one of its subdirectories, is permitted. For the same reason, a directory given to `--protect-dir` or any other `*-dir` option must be specified by the path that is scanned: `--protect-dir link/photos .` is an error, whereas `--protect-dir photos .` is not.
 
 Before `--delete` removes a duplicate, the duplicate is renamed to a temporary `.fdf-*` name and the kept file is checked again. If the kept file is no longer available, the duplicate is renamed back and the error is reported.
 
