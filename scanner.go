@@ -456,17 +456,10 @@ func (f *scanner) markKept(r *fileRecord) {
 func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 	verb := f.options.Verb()
 	hardlinked := m.has(matchHardlink)
-	if hardlinked && f.options.IgnoreExistingLinks {
-		f.markKept(match)
-		f.summary.set(current.entry, stateLinked)
-		if verb == VerbMakeLinks || verb == VerbClone {
-			// Were match to be replaced, current would no longer be a hardlink of it
-			match.addDependent(current, true)
-		}
-		return
-	}
+	ignored := hardlinked && f.options.IgnoreExistingLinks
 
-	if f.options.Verbose || !current.Protect(&f.options.Protect) || !match.Protect(&f.options.Protect) {
+	bothProtected := current.Protect(&f.options.Protect) && match.Protect(&f.options.Protect)
+	if !ignored && (f.options.Verbose || !bothProtected) {
 		comparison := "=="
 		if hardlinked {
 			comparison = "<=>"
@@ -476,7 +469,11 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 
 	if verb == VerbNone {
 		f.markKept(match)
-		f.summary.matched(current, match, hardlinked)
+		if ignored {
+			f.summary.set(current.entry, stateLinked)
+		} else {
+			f.summary.matched(current, match, hardlinked)
+		}
 		return
 	}
 
@@ -502,9 +499,17 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 	}
 	f.markKept(match)
 
+	alreadyLinked := ignored || verb == VerbMakeLinks && hardlinked
+	if alreadyLinked {
+		f.summary.set(current.entry, stateLinked)
+	}
+
 	// TODO handle uid and gid and perms
 	switch verb {
 	case VerbDelete:
+		if ignored {
+			return
+		}
 		f.perform(verb, current, match, hardlinked, func() error {
 			fmt.Printf("  delete( %s )", current.RelPath)
 			if f.options.DryRun {
@@ -514,15 +519,13 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 		})
 
 	case VerbSplitLinks:
+		// Mutually exclusive with --ignore-hardlinks
 		if hardlinked || f.options.CopyUnlinked {
 			f.replaceFile(verb, current, match, hardlinked)
 		}
 
 	case VerbClone, VerbMakeLinks:
-		alreadyLinked := verb == VerbMakeLinks && hardlinked
-		if alreadyLinked {
-			f.summary.set(current.entry, stateLinked)
-		} else if !f.replaceFile(verb, current, match, hardlinked) {
+		if !alreadyLinked && !f.replaceFile(verb, current, match, hardlinked) {
 			return
 		}
 
@@ -586,6 +589,9 @@ func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord, hardlinked bool)
 // updateDependent replaces a file that shares the data of a previously kept
 // file, so that it shares the data of the newly kept file instead.
 func (f *scanner) updateDependent(verb verb, d dependent, kept *fileRecord) bool {
+	if d.Protect(&f.options.Protect) {
+		return false // protected files are kept, so this is only a safeguard
+	}
 	if err := d.checkUnchanged(); err != nil {
 		fmt.Printf("%s: not updated, %s\n", d.RelPath, err)
 		f.summary.set(d.entry, stateFailed)
