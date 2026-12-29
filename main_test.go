@@ -64,3 +64,24 @@ func TestMain_DirFlagThroughSymlink(t *testing.T) {
 		})
 	}
 }
+
+func TestMain_NoReportAfterFailedScan(t *testing.T) {
+	assert := require.New(t)
+	dir := t.TempDir()
+	for _, d := range []string{"foo", "fizz"} {
+		assert.NoError(os.Mkdir(filepath.Join(dir, d), 0755))
+	}
+	assert.NoError(os.WriteFile(filepath.Join(dir, "foo", "only"), []byte("x"), 0644))
+	args := []string{"-r", "--if-kept-dir", "fizz", "--json-report", "report.json", "foo", "fizz"}
+
+	output, err := runMain(dir, append(args, "missing")...)
+	assert.Error(err)
+	assert.Contains(output, "Not writing report.json")
+	assert.Equal([]string{"fizz", "foo"}, dirNames(assert, dir))
+
+	_, err = runMain(dir, args...)
+	assert.NoError(err)
+	data, err := os.ReadFile(filepath.Join(dir, "report.json"))
+	assert.NoError(err)
+	assert.Contains(string(data), "only")
+}

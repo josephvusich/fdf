@@ -34,12 +34,16 @@ func main() {
 
 	fmt.Printf("\033[2K\n%s\n", scanner.totals.PrettyFormat(scanner.options.Verb()))
 
-	if err := writeReport(scanner.options.JsonReport, scanner.table.pairs, scanner.table.namePairs, scanner.table.tooSmall, scanner.table.db); err != nil {
-		fmt.Println("Unable to write JSON report:", err)
-	}
-
 	if scanErr != nil {
+		if scanner.options.JsonReport != "" {
+			// Unmatched files may be missing, which would read as duplicates
+			fmt.Printf("Not writing %s, as the scan was not completed\n", scanner.options.JsonReport)
+		}
 		fmt.Printf("Finished with error: %s\n", scanErr)
 		os.Exit(1)
+	}
+
+	if err := writeReport(scanner.options.JsonReport, scanner.table.pairs, scanner.table.namePairs, scanner.table.tooSmall, scanner.table.db); err != nil {
+		fmt.Println("Unable to write JSON report:", err)
 	}
 }

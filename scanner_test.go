@@ -1273,7 +1273,7 @@ func TestScanner_IfKept(t *testing.T) {
 			t.Run(fmt.Sprint(c.name, roots), func(t *testing.T) {
 				assert := require.New(t)
 				setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
-					args := append(append([]string{}, c.args...), roots...)
+					args := append(append([]string{"--timestamps", "ignore"}, c.args...), roots...)
 					_, s := scanFiles(assert, c.files, c.links, 1, args...)
 					var unmatched []string
 					for _, r := range s.table.db.allRecords() {
