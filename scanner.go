@@ -405,7 +405,7 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 				return current, fileIsIgnored
 			}
 			x = "copy"
-			a = copyFile
+			a = copyFunc
 		}
 		fmt.Printf("  %s( %s => %s )", x, match.RelPath, current.RelPath)
 		if f.options.DryRun {
@@ -423,6 +423,11 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 				}
 				os.Remove(tmp)
 				return current, fmt.Errorf("%s: %w", f.table.Rel(tmp), err)
+			}
+
+			if err = checkSameSize(match.FilePath, tmp); err != nil {
+				os.Remove(tmp)
+				return current, err
 			}
 
 			if err = os.Rename(tmp, current.FilePath); err == nil {
@@ -447,6 +452,25 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 	}
 
 	return current, fileIsIgnored
+}
+
+// copyFunc is a variable so that tests can simulate an incomplete copy.
+var copyFunc = copyFile
+
+// checkSameSize returns an error if dst, a new copy of src, is incomplete.
+func checkSameSize(src, dst string) error {
+	srcInfo, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	dstInfo, err := os.Stat(dst)
+	if err != nil {
+		return err
+	}
+	if srcInfo.Size() != dstInfo.Size() {
+		return fmt.Errorf("not replaced, copy of %s has %d of %d bytes", src, dstInfo.Size(), srcInfo.Size())
+	}
+	return nil
 }
 
 func tempName(r *fileRecord) (string, error) {

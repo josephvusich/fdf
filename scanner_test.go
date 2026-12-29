@@ -1139,3 +1139,25 @@ func TestScanner_SkipWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestScanner_IncompleteCopy(t *testing.T) {
+	assert := require.New(t)
+	defer func(orig func(src, dst string) error) { copyFunc = orig }(copyFunc)
+	copyFunc = func(src, dst string) error { return os.WriteFile(dst, []byte("da"), 0644) }
+
+	setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+		assert.NoError(os.WriteFile("a", []byte("data"), 0644))
+		assert.NoError(os.Link("a", "b"))
+
+		scanner := newScanner()
+		assert.NoError(scanner.Scan(scanner.options.ParseArgs([]string{"fdf", "--copy"})...))
+		assert.Equal(uint64(0), scanner.totals.Processed.count)
+		assert.Equal(uint64(1), scanner.totals.Errors.count)
+		assert.Equal([]string{"a", "b"}, dirNames(assert, "."))
+		for _, name := range []string{"a", "b"} {
+			b, err := os.ReadFile(name)
+			assert.NoError(err)
+			assert.Equal("data", string(b))
+		}
+	})
+}
