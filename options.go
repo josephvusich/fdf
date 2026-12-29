@@ -102,11 +102,30 @@ func keysToStringList(m map[string]struct{}) string {
 	return strings.Join(keys, ", ")
 }
 
-// OpenFile returns a reader that follows options.SkipHeader
+// errNothingToCompare is returned for files that are skipped in full. Were they
+// opened, all such files would compare as empty and therefore equal.
+var errNothingToCompare = errors.New("file is not larger than the skipped header and footer")
+
+// OpenFile returns a reader that follows options.SkipHeader and options.SkipFooter
 func (o *options) OpenFile(path string) (io.ReadCloser, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
+	}
+
+	if o.SkipHeader <= 0 && o.SkipFooter == 0 {
+		return f, nil
+	}
+
+	st, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+
+	if st.Size()-o.SkipHeader <= o.SkipFooter {
+		f.Close()
+		return nil, errNothingToCompare
 	}
 
 	if o.SkipHeader > 0 {
@@ -118,12 +137,6 @@ func (o *options) OpenFile(path string) (io.ReadCloser, error) {
 
 	if o.SkipFooter == 0 {
 		return f, nil
-	}
-
-	st, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
 	}
 
 	return newLimitReadCloser(f, st.Size()-o.SkipHeader-o.SkipFooter), nil
@@ -241,9 +254,11 @@ func (o *options) Verb() verb {
 	return VerbNone
 }
 
+// MinSize returns the smallest file size to scan. Files must be larger than the
+// skipped header and footer, otherwise there is nothing left to compare.
 func (o *options) MinSize() int64 {
-	if o.SkipHeader > 0 && o.SkipHeader+1 > o.minSize {
-		return o.SkipHeader + 1
+	if skipped := o.SkipHeader + o.SkipFooter; skipped > 0 && skipped+1 > o.minSize {
+		return skipped + 1
 	}
 	return o.minSize
 }
@@ -364,6 +379,11 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 
 	if o.CopyUnlinked && !o.splitLinks {
 		fmt.Println("--copy-unlinked is only valid with --copy")
+		badOptions = true
+	}
+
+	if o.SkipHeader < 0 || o.SkipFooter < 0 {
+		fmt.Println("--skip-header and --skip-footer must not be negative")
 		badOptions = true
 	}
 

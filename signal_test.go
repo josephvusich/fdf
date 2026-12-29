@@ -16,17 +16,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const runMainEnv = "FDF_TEST_RUN_MAIN"
-
-// TestMain lets tests run this binary as fdf itself.
-func TestMain(m *testing.M) {
-	if os.Getenv(runMainEnv) != "" {
-		main()
-		return
-	}
-	os.Exit(m.Run())
-}
-
 // A signal ends the run between two files, not partway through one.
 func TestSignals_Delete(t *testing.T) {
 	const fileCount = 2000

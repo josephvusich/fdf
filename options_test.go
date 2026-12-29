@@ -1,6 +1,8 @@
 package main
 
 import (
+	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -299,4 +301,57 @@ func TestIncludeHiddenFlag(t *testing.T) {
 	o = options{}
 	o.ParseArgs([]string{`fdf`, `--include-hidden`})
 	assert.True(o.IncludeHidden)
+}
+
+func TestOptions_MinSize(t *testing.T) {
+	cases := []struct {
+		minSize, header, footer, expect int64
+	}{
+		{0, 0, 0, 0},
+		{1, 0, 0, 1},
+		{1, 5, 0, 6},
+		{1, 0, 5, 6},
+		{1, 5, 5, 11},
+		{11, 5, 5, 11},
+		{100, 5, 5, 100},
+	}
+	for _, c := range cases {
+		o := &options{minSize: c.minSize, SkipHeader: c.header, SkipFooter: c.footer}
+		require.Equal(t, c.expect, o.MinSize(), "%+v", c)
+	}
+}
+
+func TestOptions_OpenFile(t *testing.T) {
+	assert := require.New(t)
+	path := filepath.Join(t.TempDir(), "f")
+	assert.NoError(os.WriteFile(path, []byte("0123456789"), 0644))
+
+	cases := []struct {
+		header, footer int64
+		expect         string
+		expectErr      error
+	}{
+		{0, 0, "0123456789", nil},
+		{4, 0, "456789", nil},
+		{0, 4, "012345", nil},
+		{4, 5, "4", nil},
+		{5, 5, "", errNothingToCompare},
+		{10, 0, "", errNothingToCompare},
+		{0, 10, "", errNothingToCompare},
+		{0, 100, "", errNothingToCompare},
+		{math.MaxInt64, math.MaxInt64, "", errNothingToCompare},
+	}
+	for _, c := range cases {
+		o := &options{SkipHeader: c.header, SkipFooter: c.footer}
+		r, err := o.OpenFile(path)
+		if c.expectErr != nil {
+			assert.ErrorIs(err, c.expectErr, "%+v", c)
+			continue
+		}
+		assert.NoError(err)
+		b, err := io.ReadAll(r)
+		assert.NoError(err)
+		assert.NoError(r.Close())
+		assert.Equal(c.expect, string(b), "%+v", c)
+	}
 }

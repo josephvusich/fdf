@@ -1105,3 +1105,37 @@ func TestScanner_Hidden(t *testing.T) {
 		validate(l)
 	})
 }
+
+// Files that differ, but not in any byte that would be compared.
+func TestScanner_SkipWindow(t *testing.T) {
+	cases := []struct {
+		name            string
+		a, b            string
+		header, footer  int64
+		expectProcessed uint64
+	}{
+		{"header only, at the limit", "AAAAA", "BBBBB", 5, 0, 0},
+		{"footer only, at the limit", "AAAAA", "BBBBB", 0, 5, 0},
+		{"footer larger than the file", "AAAAA", "BBBBB", 0, 100, 0},
+		{"header and footer, at the limit", "AAAAABBBBB", "CCCCCDDDDD", 5, 5, 0},
+		{"header and footer, overlapping", "AAAAABBB", "CCCCCDDD", 5, 5, 0},
+		{"one byte left, equal", "AAAAAxBBBBB", "CCCCCxDDDDD", 5, 5, 1},
+		{"one byte left, different", "AAAAAxBBBBB", "CCCCCyDDDDD", 5, 5, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				assert.NoError(os.WriteFile("a", []byte(c.a), 0644))
+				assert.NoError(os.WriteFile("b", []byte(c.b), 0644))
+
+				scanner := newScanner()
+				assert.NoError(scanner.Scan(scanner.options.ParseArgs([]string{"fdf", "--delete",
+					"--skip-header", fmt.Sprint(c.header), "--skip-footer", fmt.Sprint(c.footer)})...))
+				assert.Equal(c.expectProcessed, scanner.totals.Processed.count)
+				assert.Equal(uint64(0), scanner.totals.Errors.count)
+				assert.Len(dirNames(assert, "."), 2-int(c.expectProcessed))
+			})
+		})
+	}
+}
