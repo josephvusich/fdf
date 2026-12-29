@@ -837,7 +837,10 @@ func setupTestLayout(assert *require.Assertions, l *testLayout, f func(l *testLa
 	dir, err := ioutil.TempDir("", "fdftest")
 	assert.NoError(err)
 	defer os.RemoveAll(dir)
+	previous, err := os.Getwd()
+	assert.NoError(err)
 	assert.NoError(os.Chdir(dir))
+	defer os.Chdir(previous)
 
 	for i, d := range l.dirs {
 		assert.NoError(os.MkdirAll(d, 0777))
