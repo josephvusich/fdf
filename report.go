@@ -15,12 +15,12 @@ func writeReport(path string, pairs, namePairs [][]string, db *db) error {
 
 	fmt.Printf("Writing %s...\n", path)
 
-	unique := map[string]struct{}{}
+	// Sorted by path, as that is the order of allRecords
+	var unmatched []string
 	for _, r := range db.allRecords() {
-		if r.everMatchedContent {
-			continue
+		if !r.everMatchedContent {
+			unmatched = append(unmatched, r.FilePath)
 		}
-		unique[r.FilePath] = struct{}{}
 	}
 
 	f, err := os.Create(path)
@@ -34,5 +34,6 @@ func writeReport(path string, pairs, namePairs [][]string, db *db) error {
 	return enc.Encode(&report.Report{
 		ContentMatches: pairs,
 		NameMatches:    namePairs,
+		Unmatched:      unmatched,
 	})
 }

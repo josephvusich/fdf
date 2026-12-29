@@ -55,3 +55,41 @@ func TestWriteReport_InvalidPath(t *testing.T) {
 	err := writeReport("/nonexistent/dir/report.json", nil, nil, newDB())
 	assert.Error(err)
 }
+
+func TestWriteReport_Unmatched(t *testing.T) {
+	cases := []struct {
+		name   string
+		args   []string
+		files  map[string]string
+		expect []string
+	}{
+		{"different contents", nil, map[string]string{"z": "1", "a": "22", "m": "333"}, []string{"a", "m", "z"}},
+		{"some matched", nil, map[string]string{"a": "dup", "b": "dup", "c": "other"}, []string{"c"}},
+		{"all matched", nil, map[string]string{"a": "dup", "b": "dup"}, nil},
+		{"repeated root", []string{".", "."}, map[string]string{"a": "1"}, []string{"a"}},
+		{"contents not compared", []string{"-m", "size"}, map[string]string{"a": "1", "b": "2"}, []string{"a"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				for name, content := range c.files {
+					assert.NoError(os.WriteFile(name, []byte(content), 0644))
+				}
+				scanner := newScanner()
+				assert.NoError(scanner.Scan(scanner.options.ParseArgs(append([]string{"fdf"}, c.args...))...))
+				assert.NoError(writeReport("report.json", scanner.table.pairs, scanner.table.namePairs, scanner.table.db))
+
+				data, err := os.ReadFile("report.json")
+				assert.NoError(err)
+				var r report.Report
+				assert.NoError(json.Unmarshal(data, &r))
+				var names []string
+				for _, path := range r.Unmatched {
+					names = append(names, filepath.Base(path))
+				}
+				assert.Equal(c.expect, names)
+			})
+		})
+	}
+}
