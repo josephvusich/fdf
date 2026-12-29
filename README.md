@@ -103,18 +103,28 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
 
 Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. A summary of skipped hidden entries is printed with the totals at the end of each run.
 
-## Checking Whether a Folder Is Redundant
+## Checking What Would Be Left in a Folder
 
-To list the files in `foo` that do not also exist in `fizz`, without modifying either, specify `fizz` as the only place a file may be kept:
+If the files in `foo` also exist in `fizz`, `foo` can be cleaned up in two steps. First, use `--dry-run` to determine what `--delete` would leave behind:
 
 ```
-fdf -r --if-kept-dir fizz --json-report report.json foo fizz &&
+fdf -r --delete --dry-run --if-kept-dir fizz --protect-dir fizz --json-report report.json foo fizz &&
   jq -r '.unmatched[] | select(startswith("'"$PWD"'/foo/"))' report.json
 ```
 
-Copies that only exist within `foo` do not match each other, so all of them are listed. Empty files are listed as well, unless `-z 0` is specified. Paths in the report are absolute, and `unmatched` also contains the files in `fizz` that have no copy, hence the filter.
+This lists the files in `foo` that do not have a copy in `fizz`. If nothing is listed, all of the files that were compared would be deleted. `--if-kept-dir` only permits a file to be deleted if a copy remains in `fizz`, and `--protect-dir` prevents duplicates within `fizz` from being deleted as well.
 
-Note that some entries in `foo` are not part of the report: hidden files are only counted unless `--include-hidden` is specified, symlinks are ignored, and directories that could not be read are only reported in the terminal. Additionally, `fizz` must not be inside `foo`, since removing `foo` would remove it as well.
+Copies that only exist within `foo` do not match each other, so all of them are listed. Empty files are also listed, unless `-z 0` is specified. Paths in the report are absolute, and `unmatched` includes any files in `fizz` that were not matched, hence the filter.
+
+Second, run it again without `--dry-run`, review what is left, and remove the empty directories:
+
+```
+fdf -r --delete --if-kept-dir fizz --protect-dir fizz foo fizz
+find foo ! -type d
+find foo -depth -type d -exec rmdir {} \;
+```
+
+Note that hidden files, symlinks, and the contents of directories that could not be read are not part of the report, so review the output of the first `find` before removing them. Since `rmdir` fails if a directory is not empty, nothing is lost if one is overlooked.
 
 ## Safety
 
