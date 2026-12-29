@@ -454,10 +454,15 @@ func (f *scanner) markKept(r *fileRecord) {
 }
 
 func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
+	verb := f.options.Verb()
 	hardlinked := m.has(matchHardlink)
 	if hardlinked && f.options.IgnoreExistingLinks {
 		f.markKept(match)
 		f.summary.set(current.entry, stateLinked)
+		if verb == VerbMakeLinks || verb == VerbClone {
+			// Were match to be replaced, current would no longer be a hardlink of it
+			match.addDependent(current, true)
+		}
 		return
 	}
 
@@ -469,7 +474,6 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 		fmt.Printf("%s %s %s (%s)\n", match.RelPath, comparison, current.RelPath, humanize.IBytes(uint64(current.Size())))
 	}
 
-	verb := f.options.Verb()
 	if verb == VerbNone {
 		f.markKept(match)
 		f.summary.matched(current, match, hardlinked)

@@ -76,6 +76,14 @@ func TestScanner_LinkAll(t *testing.T) {
 			expect: all,
 		},
 		{
+			name:   "ignored hardlinks of a replaced file",
+			files:  map[string]string{"a/1": "x", "a/4": "x", "a/5": "x"},
+			links:  map[string]string{"a/2": "a/1", "a/3": "a/1"},
+			ages:   fileAge{"a/4": 1, "a/5": 2},
+			args:   []string{"--ignore-hardlinks"},
+			expect: all,
+		},
+		{
 			name:   "protected file last",
 			files:  map[string]string{"a/1": "x", "a/2": "x", "a/3": "x", "b/1": "x"},
 			args:   []string{"--protect-dir", "b", "."},
