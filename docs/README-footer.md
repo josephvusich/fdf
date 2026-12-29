@@ -3,6 +3,12 @@
 
 Files and directories whose names begin with `.` are skipped during traversal unless `--include-hidden` is given. Directories named on the command line are always scanned, even if hidden. OS metadata such as `.DS_Store` and `.Trashes` is never scanned unless named explicitly. A summary of skipped hidden entries is printed with the totals at the end of each run.
 
+## Safety
+
+A file that is reachable by two paths is not a duplicate of itself. If two directories on the command line reach the same files by different paths (e.g., `photos` and `link/photos`, where `link` is a symlink), `fdf` exits with an error before scanning, since `--protect` rules match on the path. Listing a directory twice, or alongside one of its subdirectories, is permitted.
+
+Before `--delete` removes a duplicate, the duplicate is renamed to a temporary `.fdf-*` name and the kept file is checked again. If the kept file is no longer available, the duplicate is renamed back and the error is reported.
+
 ## Copy-on-write Cloning
 
 The `--clone` flag enables copy-on-write clones on compatible filesystems. Common filesystems with support include APFS, ReFS, and Btrfs. See [Comparison of file systems](https://en.wikipedia.org/wiki/Comparison_of_file_systems) on Wikipedia for more. Note that `--copy` may also create clones when using Mac OS X with an APFS filesystem.

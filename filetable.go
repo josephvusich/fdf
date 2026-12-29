@@ -279,6 +279,14 @@ func (t *fileTable) findStat(f string, st os.FileInfo, pathSuffix string) (match
 		candidates = filtered
 	}
 
+	// A second path to an already-scanned file is not a duplicate. This must be
+	// ruled out for every candidate before any of them is treated as a hardlink.
+	for other := range candidates {
+		if sameDirEntry(current, other) {
+			return other, current, fileIsUnique
+		}
+	}
+
 	// If there is a matching hardlink, skip further checking
 	// Name is the only non-hardlink-included field
 	for other := range candidates {

@@ -62,6 +62,10 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 		dirs = []string{wd}
 	}
 
+	if err = checkAliasedRoots(dirs, f.options.Recursive); err != nil {
+		return err
+	}
+
 	for _, d := range dirs {
 		suffixes := map[string]string{}
 
@@ -93,6 +97,92 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 	}
 
 	return nil
+}
+
+// scanRoot is a scan root along with its physical location.
+type scanRoot struct {
+	typed string // as given on the command line
+	abs   string // prefix of every path scanned under this root
+	isDir bool
+
+	// The root itself, followed by each of its parents, with symlinks resolved
+	ancestors []rootAncestor
+}
+
+type rootAncestor struct {
+	info os.FileInfo
+	tail string // path from this ancestor down to the root
+}
+
+// checkAliasedRoots returns an error if two roots would scan the same files
+// under different paths, e.g., "real" and "link/real" where link is a symlink
+// to the current directory. Protection rules match on the path, so a protected
+// file would otherwise be unprotected when reached through the other root.
+//
+// Repeated and nested roots are permitted as long as both yield the same paths.
+func checkAliasedRoots(dirs []string, recursive bool) error {
+	var roots []*scanRoot
+	seen := map[string]struct{}{}
+	for _, d := range dirs {
+		abs, err := filepath.Abs(d)
+		if err != nil {
+			return fmt.Errorf("unable to resolve \"%s\": %w", d, err)
+		}
+		if _, dup := seen[abs]; dup {
+			continue
+		}
+		seen[abs] = struct{}{}
+
+		// Missing roots are reported by the scan, and symlinks are not followed
+		st, err := os.Lstat(abs)
+		if err != nil || st.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		roots = append(roots, &scanRoot{typed: d, abs: abs, isDir: st.IsDir(), ancestors: rootAncestors(abs)})
+	}
+
+	for _, outer := range roots {
+		for _, inner := range roots {
+			if inner == outer || !outer.isDir || len(outer.ancestors) == 0 {
+				continue
+			}
+			for depth, a := range inner.ancestors {
+				if !recursive && (depth > 1 || depth == 1 && inner.isDir) {
+					break
+				}
+				if !os.SameFile(outer.ancestors[0].info, a.info) {
+					continue
+				}
+				if filepath.Join(outer.abs, a.tail) != inner.abs {
+					return fmt.Errorf("\"%s\" and \"%s\" reach the same files by different paths; list only one", outer.typed, inner.typed)
+				}
+				break
+			}
+		}
+	}
+	return nil
+}
+
+func rootAncestors(abs string) (ancestors []rootAncestor) {
+	path, err := filepath.EvalSymlinks(abs)
+	if err != nil {
+		path = abs
+	}
+	tail := ""
+	for {
+		info, err := os.Stat(path)
+		if err != nil {
+			return ancestors
+		}
+		ancestors = append(ancestors, rootAncestor{info: info, tail: tail})
+
+		parent := filepath.Dir(path)
+		if parent == path {
+			return ancestors
+		}
+		tail = filepath.Join(filepath.Base(path), tail)
+		path = parent
+	}
 }
 
 func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr error) error {
@@ -241,6 +331,9 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 	}
 
 	if m == fileIsUnique || match == current || match.FilePath == current.FilePath {
+		if match.FilePath != current.FilePath {
+			fmt.Printf("%s: same file as %s, reached by another path; ignored\n", current.RelPath, match.RelPath)
+		}
 		f.totals.Unique.Add(current)
 		return current, fileIsIgnored
 	}
@@ -289,7 +382,7 @@ func (f *scanner) execute(path, pathSuffix string) (current *fileRecord, err err
 		if f.options.DryRun {
 			return current, noErrDryRun
 		}
-		err = os.Remove(current.FilePath)
+		err = removeDuplicate(current, match, m.has(matchHardlink))
 		if err == nil {
 			if m.has(matchHardlink) {
 				f.totals.Links.Remove(current)
