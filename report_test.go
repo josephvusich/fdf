@@ -12,7 +12,7 @@ import (
 
 func TestWriteReport_EmptyPath(t *testing.T) {
 	assert := require.New(t)
-	assert.NoError(writeReport("", nil, nil, newDB()))
+	assert.NoError(writeReport("", nil, nil, nil, newDB()))
 }
 
 func TestWriteReport_ValidJSON(t *testing.T) {
@@ -23,7 +23,7 @@ func TestWriteReport_ValidJSON(t *testing.T) {
 	pairs := [][]string{{"a.txt", "b.txt"}}
 	namePairs := [][]string{{"c.txt", "d.txt"}}
 
-	assert.NoError(writeReport(path, pairs, namePairs, newDB()))
+	assert.NoError(writeReport(path, pairs, namePairs, nil, newDB()))
 
 	data, err := os.ReadFile(path)
 	assert.NoError(err)
@@ -39,7 +39,7 @@ func TestWriteReport_EmptyData(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "report.json")
 
-	assert.NoError(writeReport(path, nil, nil, newDB()))
+	assert.NoError(writeReport(path, nil, nil, nil, newDB()))
 
 	data, err := os.ReadFile(path)
 	assert.NoError(err)
@@ -52,7 +52,7 @@ func TestWriteReport_EmptyData(t *testing.T) {
 
 func TestWriteReport_InvalidPath(t *testing.T) {
 	assert := require.New(t)
-	err := writeReport("/nonexistent/dir/report.json", nil, nil, newDB())
+	err := writeReport("/nonexistent/dir/report.json", nil, nil, nil, newDB())
 	assert.Error(err)
 }
 
@@ -67,6 +67,11 @@ func TestWriteReport_Unmatched(t *testing.T) {
 		{"some matched", nil, map[string]string{"a": "dup", "b": "dup", "c": "other"}, []string{"c"}},
 		{"all matched", nil, map[string]string{"a": "dup", "b": "dup"}, nil},
 		{"repeated root", []string{".", "."}, map[string]string{"a": "1"}, []string{"a"}},
+		{"empty file", nil, map[string]string{"z": "1", "m": "", "a": "22"}, []string{"a", "m", "z"}},
+		{"empty file, repeated root", []string{".", "."}, map[string]string{"a": ""}, []string{"a"}},
+		{"empty files compared", []string{"-z", "0"}, map[string]string{"a": "", "b": ""}, nil},
+		{"below --minimum-size", []string{"-z", "4"}, map[string]string{"a": "dup", "b": "dup", "c": "four", "d": "four"}, []string{"a", "b"}},
+		{"nothing left after --skip-header", []string{"--skip-header", "3"}, map[string]string{"a": "dup", "b": "dup"}, []string{"a", "b"}},
 		{"contents not compared", []string{"-m", "size"}, map[string]string{"a": "1", "b": "2"}, []string{"a"}},
 	}
 	for _, c := range cases {
@@ -78,7 +83,7 @@ func TestWriteReport_Unmatched(t *testing.T) {
 				}
 				scanner := newScanner()
 				assert.NoError(scanner.Scan(scanner.options.ParseArgs(append([]string{"fdf"}, c.args...))...))
-				assert.NoError(writeReport("report.json", scanner.table.pairs, scanner.table.namePairs, scanner.table.db))
+				assert.NoError(writeReport("report.json", scanner.table.pairs, scanner.table.namePairs, scanner.table.tooSmall, scanner.table.db))
 
 				data, err := os.ReadFile("report.json")
 				assert.NoError(err)

@@ -28,6 +28,9 @@ type fileTable struct {
 
 	pairs     [][]string
 	namePairs [][]string
+
+	// Paths of files that were skipped for their size
+	tooSmall []string
 }
 
 func newFileTable(o *options, t *totals) *fileTable {
@@ -173,6 +176,9 @@ func (t *fileTable) find(f, pathSuffix string) (match *fileRecord, current *file
 		return nil, nil, err
 	}
 	match, current, err = t.findStat(f, st, pathSuffix)
+	if err == fileIsSkipped {
+		t.tooSmall = append(t.tooSmall, f)
+	}
 	if matchFlag, ok := err.(matchFlag); ok {
 		if matchFlag.has(matchContent) {
 			t.pairs = append(t.pairs, []string{
