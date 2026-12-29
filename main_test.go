@@ -85,3 +85,68 @@ func TestMain_NoReportAfterFailedScan(t *testing.T) {
 	assert.NoError(err)
 	assert.Contains(string(data), "only")
 }
+
+func TestMain_ExitStatus(t *testing.T) {
+	cases := []struct {
+		name   string
+		setup  func(assert *require.Assertions, dir string)
+		args   []string
+		expect int
+		output string
+	}{
+		{name: "success", args: []string{"--delete", "."}},
+		{
+			name: "skipped by design",
+			setup: func(assert *require.Assertions, dir string) {
+				assert.NoError(os.WriteFile(filepath.Join(dir, ".hidden"), []byte("x"), 0644))
+				assert.NoError(os.WriteFile(filepath.Join(dir, "empty"), nil, 0644))
+				assert.NoError(os.Symlink("1", filepath.Join(dir, "sym")))
+				assert.NoError(os.Mkdir(filepath.Join(dir, "sub"), 0755))
+			},
+			args: []string{"--exclude", "2", "."},
+		},
+		{
+			name:   "unreadable file",
+			setup:  func(assert *require.Assertions, dir string) { assert.NoError(os.Chmod(filepath.Join(dir, "2"), 0)) },
+			args:   []string{"."},
+			expect: 1,
+			output: "1 entry failed, see the errors above\n",
+		},
+		{
+			name:   "file cannot be deleted",
+			setup:  func(assert *require.Assertions, dir string) { assert.NoError(os.Chmod(dir, 0555)) },
+			args:   []string{"--delete", "."},
+			expect: 1,
+			output: "    1 could not be deleted (4 B)\n",
+		},
+		{name: "report cannot be written", args: []string{"--json-report", "missing/report.json", "."}, expect: 1, output: "Unable to write JSON report"},
+		{name: "missing folder", args: []string{"missing"}, expect: 1, output: "Incomplete"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if os.Getuid() == 0 && c.setup != nil && c.expect != 0 {
+				t.Skip("permissions are not enforced for root")
+			}
+			assert := require.New(t)
+			dir := t.TempDir()
+			for _, name := range []string{"1", "2"} {
+				assert.NoError(os.WriteFile(filepath.Join(dir, name), []byte("data"), 0644))
+			}
+			if c.setup != nil {
+				c.setup(assert, dir)
+				defer os.Chmod(dir, 0755)
+			}
+
+			output, err := runMain(dir, c.args...)
+			assert.Contains(output, c.output)
+			if c.expect == 0 {
+				assert.NoError(err, output)
+				return
+			}
+			var exit *exec.ExitError
+			assert.ErrorAs(err, &exit, output)
+			assert.Equal(c.expect, exit.ExitCode())
+		})
+	}
+}

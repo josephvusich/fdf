@@ -39,6 +39,8 @@ Each entry is counted once, so the lines for a directory add up to its total. Th
 
 Space is only counted as freed once no hardlinks of a file remain. It is an upper limit, since files may already share data by other means, such as clones or snapshots.
 
+The exit status is 1 if any entry could not be read or changed, if the JSON report could not be written, or if the run ended early. Entries that are skipped by design (e.g., hidden files and symlinks) do not affect it.
+
 ## Checking What Would Be Left in a Folder
 
 If the files in `foo` also exist in `fizz`, `foo` can be cleaned up in two steps. First, use `--dry-run` to determine what `--delete` would leave behind:

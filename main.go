@@ -43,5 +43,9 @@ func main() {
 
 	if err := writeReport(scanner.options.JsonReport, scanner.table.pairs, scanner.table.namePairs, scanner.table.tooSmall, scanner.table.db); err != nil {
 		fmt.Println("Unable to write JSON report:", err)
+		os.Exit(1)
+	}
+	if scanner.summary.failures() != 0 {
+		os.Exit(1)
 	}
 }
