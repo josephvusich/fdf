@@ -323,10 +323,10 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	fs.Var(recordDir(protectDir, "protect-dir", true), "protect-dir", "similar to --protect 'DIR/**/*', but throws error if `DIR` does not exist")
 	fs.Var(unprotect, "unprotect", "remove files added by --protect\nmay appear more than once\nrules are applied in the order specified")
 	fs.Var(recordDir(unprotectDir, "unprotect-dir", true), "unprotect-dir", "similar to --unprotect 'DIR/**/*', but throws error if `DIR` does not exist")
-	fs.Var(mustKeep, "if-kept", "only remove files if the 'kept' file matches the provided `GLOB`")
-	fs.Var(mustNotKeep, "if-not-kept", "only remove files if the 'kept' file does NOT match the provided `GLOB`")
-	fs.Var(recordDir(mustKeepDir, "if-kept-dir", true), "if-kept-dir", "only remove files if the 'kept' file is a descendant of `DIR`")
-	fs.Var(recordDir(mustNotKeepDir, "if-not-kept-dir", true), "if-not-kept-dir", "only remove files if the 'kept' file is NOT a descendant of `DIR`")
+	fs.Var(mustKeep, "if-kept", "only remove files if the 'kept' file matches the provided `GLOB`\nother matches are not reported")
+	fs.Var(mustNotKeep, "if-not-kept", "only remove files if the 'kept' file does NOT match the provided `GLOB`\nother matches are not reported")
+	fs.Var(recordDir(mustKeepDir, "if-kept-dir", true), "if-kept-dir", "only remove files if the 'kept' file is a descendant of `DIR`\nother matches are not reported")
+	fs.Var(recordDir(mustNotKeepDir, "if-not-kept-dir", true), "if-not-kept-dir", "only remove files if the 'kept' file is NOT a descendant of `DIR`\nother matches are not reported")
 	fs.StringVar(&o.TimestampBehavior, "timestamps", TimestampOlder, "`MODE` must be one of "+keysToStringList(validTimestampFlags))
 	matchSpec := fs.String("match", "", "Evaluate `FIELDS` to determine file equality, where valid fields are:\n"+
 		"  name (case insensitive)\n"+

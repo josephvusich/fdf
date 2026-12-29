@@ -1161,3 +1161,189 @@ func TestScanner_IncompleteCopy(t *testing.T) {
 		}
 	})
 }
+
+// scanFiles writes files, runs fdf on them, and returns the paths that remain.
+func scanFiles(assert *require.Assertions, files map[string]string, links map[string]string, runs int, args ...string) (remaining []string, last *scanner) {
+	for path, content := range files {
+		assert.NoError(os.MkdirAll(filepath.Dir(path), 0755))
+		assert.NoError(os.WriteFile(path, []byte(content), 0644))
+	}
+	for path, target := range links {
+		assert.NoError(os.MkdirAll(filepath.Dir(path), 0755))
+		assert.NoError(os.Link(target, path))
+	}
+	for i := 0; i < runs; i++ {
+		last = newScanner()
+		assert.NoError(last.Scan(last.options.ParseArgs(append([]string{"fdf", "-r"}, args...))...))
+		assert.Equal(uint64(0), last.totals.Errors.count)
+	}
+	assert.NoError(filepath.Walk(".", func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			remaining = append(remaining, filepath.ToSlash(path))
+		}
+		return err
+	}))
+	return remaining, last
+}
+
+// Every root order must give the same result with --if-kept.
+func TestScanner_IfKept(t *testing.T) {
+	threeCopies := map[string]string{"foo/1": "x", "foo/2": "x", "foo/sub/3": "x", "zfizz/a/1": "x", "foo/only": "y", "zfizz/other": "z"}
+	keepZ := []string{"--if-kept-dir", "zfizz"}
+	cases := []struct {
+		name      string
+		files     map[string]string
+		links     map[string]string
+		args      []string
+		remaining []string
+		unmatched []string
+	}{
+		{
+			name:      "several copies",
+			files:     threeCopies,
+			args:      keepZ,
+			remaining: []string{"foo/only", "zfizz/a/1", "zfizz/other"},
+			unmatched: []string{"foo/only", "zfizz/other"},
+		},
+		{
+			name:      "copies in the same folder only",
+			files:     map[string]string{"foo/1": "x", "foo/2": "x", "zfizz/a": "z"},
+			args:      keepZ,
+			remaining: []string{"foo/1", "foo/2", "zfizz/a"},
+			unmatched: []string{"foo/1", "foo/2", "zfizz/a"},
+		},
+		{
+			name:      "glob",
+			files:     threeCopies,
+			args:      []string{"--if-kept", "zfizz/a/*"},
+			remaining: []string{"foo/only", "zfizz/a/1", "zfizz/other"},
+			unmatched: []string{"foo/only", "zfizz/other"},
+		},
+		{
+			name:      "if-not-kept-dir",
+			files:     threeCopies,
+			args:      []string{"--if-not-kept-dir", "foo"},
+			remaining: []string{"foo/only", "zfizz/a/1", "zfizz/other"},
+			unmatched: []string{"foo/only", "zfizz/other"},
+		},
+		{
+			name:      "name and content",
+			files:     threeCopies,
+			args:      append([]string{"-m", "name+content"}, keepZ...),
+			remaining: []string{"foo/2", "foo/only", "foo/sub/3", "zfizz/a/1", "zfizz/other"},
+			unmatched: []string{"foo/2", "foo/only", "foo/sub/3", "zfizz/other"},
+		},
+		{
+			name:      "hardlinks in the same folder",
+			files:     map[string]string{"foo/1": "x", "zfizz/a": "z"},
+			links:     map[string]string{"foo/2": "foo/1"},
+			args:      keepZ,
+			remaining: []string{"foo/1", "foo/2", "zfizz/a"},
+			unmatched: []string{"foo/1", "foo/2", "zfizz/a"},
+		},
+		{
+			name:      "hardlink of the kept file",
+			files:     map[string]string{"foo/1": "x"},
+			links:     map[string]string{"foo/2": "foo/1", "zfizz/a": "foo/1"},
+			args:      keepZ,
+			remaining: []string{"zfizz/a"},
+		},
+		{
+			name:      "copies in the kept folder",
+			files:     map[string]string{"foo/1": "x", "zfizz/a": "x", "zfizz/b": "x"},
+			args:      keepZ,
+			remaining: []string{"zfizz/a"},
+		},
+		{
+			name:      "with --protect-dir on the kept folder",
+			files:     map[string]string{"foo/1": "x", "foo/2": "x", "zfizz/a": "x", "zfizz/b": "x"},
+			args:      append([]string{"--protect-dir", "zfizz"}, keepZ...),
+			remaining: []string{"zfizz/a", "zfizz/b"},
+		},
+		{
+			name:      "with --protect-dir on the other folder",
+			files:     map[string]string{"foo/1": "x", "foo/2": "x", "zfizz/a": "x"},
+			args:      append([]string{"--protect-dir", "foo"}, keepZ...),
+			remaining: []string{"foo/1", "foo/2", "zfizz/a"},
+		},
+	}
+
+	for _, c := range cases {
+		for _, roots := range [][]string{{"foo", "zfizz"}, {"zfizz", "foo"}, {"."}, {"foo", "foo", "zfizz"}} {
+			t.Run(fmt.Sprint(c.name, roots), func(t *testing.T) {
+				assert := require.New(t)
+				setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+					args := append(append([]string{}, c.args...), roots...)
+					_, s := scanFiles(assert, c.files, c.links, 1, args...)
+					var unmatched []string
+					for _, r := range s.table.db.allRecords() {
+						if !r.everMatchedContent {
+							unmatched = append(unmatched, filepath.ToSlash(r.RelPath))
+						}
+					}
+					if c.name != "with --protect-dir on the kept folder" { // protected files are not matched with each other
+						assert.Equal(c.unmatched, unmatched)
+					}
+
+					remaining, _ := scanFiles(assert, nil, nil, 1, append([]string{"--delete"}, args...)...)
+					assert.Equal(c.remaining, remaining)
+
+					remaining, s = scanFiles(assert, nil, nil, 1, append([]string{"--delete"}, args...)...)
+					assert.Equal(c.remaining, remaining, "second run")
+					assert.Equal(uint64(0), s.totals.Processed.count, "second run")
+				})
+			})
+		}
+	}
+}
+
+func TestScanner_IfKeptLink(t *testing.T) {
+	for _, roots := range [][]string{{"foo", "zfizz"}, {"zfizz", "foo"}} {
+		t.Run(fmt.Sprint(roots), func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				files := map[string]string{"foo/1": "x", "foo/2": "x", "foo/3": "x", "foo/a": "y", "foo/b": "y", "zfizz/1": "x"}
+				args := append([]string{"--link", "--if-kept-dir", "zfizz"}, roots...)
+				_, s := scanFiles(assert, files, nil, 1, args...)
+				assert.Equal(uint64(3), s.totals.Processed.count)
+
+				same := func(a, b string) bool {
+					sa, err := os.Stat(a)
+					assert.NoError(err)
+					sb, err := os.Stat(b)
+					assert.NoError(err)
+					return os.SameFile(sa, sb)
+				}
+				for _, f := range []string{"foo/1", "foo/2", "foo/3"} {
+					assert.True(same(f, "zfizz/1"), f)
+				}
+				assert.False(same("foo/a", "foo/b"), "neither may be kept")
+
+				_, s = scanFiles(assert, nil, nil, 1, args...)
+				assert.Equal(uint64(0), s.totals.Processed.count, "second run")
+
+				// --copy undoes it, again leaving pairs without a kept file alone
+				args[0] = "--copy"
+				_, s = scanFiles(assert, nil, map[string]string{"foo/c": "foo/a"}, 1, args...)
+				assert.Equal(uint64(3), s.totals.Processed.count)
+				for _, f := range []string{"foo/1", "foo/2", "foo/3"} {
+					assert.False(same(f, "zfizz/1"), f)
+				}
+				assert.True(same("foo/a", "foo/c"), "neither may be kept")
+			})
+		})
+	}
+}
+
+func TestScanner_IfKeptTotals(t *testing.T) {
+	assert := require.New(t)
+	setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+		files := map[string]string{"foo/1": "x", "foo/2": "x", "foo/.hidden": "x", "foo/empty": "", "foo/only": "yy", "zfizz/1": "x"}
+		_, s := scanFiles(assert, files, nil, 1, "--if-kept-dir", "zfizz", "foo", "zfizz")
+		assert.Equal(total{4, 5}, s.totals.Files)
+		assert.Equal(total{2, 3}, s.totals.Unique)
+		assert.Equal(total{2, 2}, s.totals.Dupes)
+		assert.Equal(total{1, 0}, s.totals.Skipped)
+		assert.Equal(uint64(1), s.totals.Hidden.count)
+	})
+}

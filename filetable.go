@@ -287,6 +287,18 @@ func (t *fileTable) findStat(f string, st os.FileInfo, pathSuffix string) (match
 		}
 	}
 
+	// If neither file may be the kept copy, they do not match. The current file
+	// is then stored below, so that each such file can match independently.
+	if !current.SatisfiesKept(&t.options.MustKeep) {
+		filtered := recordSet{}
+		for other := range candidates {
+			if other.SatisfiesKept(&t.options.MustKeep) {
+				filtered[other] = struct{}{}
+			}
+		}
+		candidates = filtered
+	}
+
 	// If there is a matching hardlink, skip further checking
 	// Name is the only non-hardlink-included field
 	for other := range candidates {

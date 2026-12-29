@@ -41,9 +41,13 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
                              never adds DIR to the scan list
       --help                 show this help screen and exit
       --if-kept GLOB         only remove files if the 'kept' file matches the provided GLOB
+                             other matches are not reported
       --if-kept-dir DIR      only remove files if the 'kept' file is a descendant of DIR
+                             other matches are not reported
       --if-not-kept GLOB     only remove files if the 'kept' file does NOT match the provided GLOB
+                             other matches are not reported
       --if-not-kept-dir DIR  only remove files if the 'kept' file is NOT a descendant of DIR
+                             other matches are not reported
       --ignore-content       allow --match without 'content'
   -h, --ignore-hardlinks     ignore existing hardlinks
                              mutually exclusive with --copy

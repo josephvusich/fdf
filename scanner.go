@@ -25,6 +25,16 @@ type scanner struct {
 	table   *fileTable
 	options options
 	totals  totals
+
+	// Files that may not be kept, to be processed after those that may be
+	deferred []deferredFile
+}
+
+type deferredFile struct {
+	path, pathSuffix string
+
+	// fileTable state at the time of the walk
+	scanDir, relDir string
 }
 
 func newScanner() *scanner {
@@ -94,6 +104,17 @@ func (f *scanner) Scan(dirs ...string) (err error) {
 		}); err != nil {
 			return err
 		}
+	}
+
+	// A path is listed twice if it was reached through nested roots
+	seen := map[string]struct{}{}
+	for _, d := range f.deferred {
+		if _, dup := seen[d.path]; dup {
+			continue
+		}
+		seen[d.path] = struct{}{}
+		f.table.scanDir, f.table.relDir = d.scanDir, d.relDir
+		f.processFile(d.path, d.pathSuffix)
 	}
 
 	return nil
@@ -236,6 +257,20 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 		return nil
 	}
 
+	// Were a file that may not be kept processed before one that may be, only
+	// the first of several duplicates would be available to match the latter.
+	if !typ.IsDir() && !f.options.MustKeep.Includes(path) {
+		f.deferred = append(f.deferred, deferredFile{path, pathSuffix, f.table.scanDir, f.table.relDir})
+		return nil
+	}
+
+	f.processFile(path, pathSuffix)
+	return nil
+}
+
+// processFile matches a single file, performs the requested operation, and
+// reports the result.
+func (f *scanner) processFile(path, pathSuffix string) {
 	current, err := f.execute(path, pathSuffix)
 	if err == nil {
 		fmt.Printf(" success\n")
@@ -253,8 +288,6 @@ func (f *scanner) walkFunc(path, pathSuffix string, info os.FileInfo, inErr erro
 			fmt.Println(err)
 		}
 	}
-
-	return nil
 }
 
 var (
