@@ -433,3 +433,47 @@ func TestFormatElapsed(t *testing.T) {
 		require.Equal(t, expect, formatElapsed(d))
 	}
 }
+
+// Files that are matched without comparing contents may differ in size.
+func TestSummary_SpaceDifferentSizes(t *testing.T) {
+	cases := []struct {
+		args       []string
+		kept, dup  int
+		expectLine string
+	}{
+		{[]string{"--copy", "--copy-unlinked"}, 10, 1000, "\nFreed up to 990 B"},
+		{[]string{"--copy", "--copy-unlinked"}, 1000, 10, "\nUses up to 990 B more"},
+		{[]string{"--copy", "--copy-unlinked"}, 10, 10, ""},
+		{[]string{"--link"}, 10, 1000, "\nFreed up to 1000 B"},
+		{[]string{"--link"}, 1000, 10, "\nFreed up to 10 B"},
+		{[]string{"--delete"}, 10, 1000, "\nFreed up to 1000 B"},
+		{[]string{"--delete"}, 1000, 10, "\nFreed up to 10 B"},
+	}
+	for _, c := range cases {
+		t.Run(fmt.Sprint(c.args, c.kept, c.dup), func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				files := map[string]string{"a/f": strings.Repeat("k", c.kept), "b/f": strings.Repeat("d", c.dup)}
+				scanFiles(assert, files, nil, 0)
+				fileAge{"a/f": 1}.apply(assert, sortedKeys(files))
+
+				args := append(append([]string{}, c.args...), "-m", "name", "--ignore-content", "a", "b")
+				_, s := scanFiles(assert, nil, nil, 1, args...)
+
+				// Disk usage, given that hardlinks share their contents
+				used := int64(c.kept)
+				if c.args[0] == "--copy" {
+					used *= 2
+				}
+				assert.Equal(int64(c.kept+c.dup)-used, s.summary.space.freed)
+
+				output := s.summary.Format(&s.options, false, nil)
+				if c.expectLine == "" {
+					assert.NotContains(output, "up to")
+				} else {
+					assert.Contains(output, c.expectLine)
+				}
+			})
+		})
+	}
+}

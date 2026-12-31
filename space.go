@@ -65,7 +65,8 @@ func (t *spaceTracker) apply(v verb, dup, kept *fileRecord, hardlinked bool) {
 	case VerbClone:
 		dup.inode = &inode{links: 1}
 	case VerbSplitLinks:
-		dup.inode = &inode{links: 1, size: dup.Size()}
-		t.freed -= dup.Size()
+		// dup now has the size of kept, which may differ if contents are ignored
+		dup.inode = &inode{links: 1, size: kept.Size()}
+		t.freed -= kept.Size()
 	}
 }
