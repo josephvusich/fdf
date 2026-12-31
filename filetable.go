@@ -31,13 +31,17 @@ type fileTable struct {
 
 	// Paths of files that were skipped for their size
 	tooSmall []string
+
+	// See reuseChecksum
+	linkedChecksums map[fileID]linkedChecksum
 }
 
 func newFileTable(o *options, s *summary) *fileTable {
 	return &fileTable{
-		db:      newDB(),
-		options: o,
-		summary: s,
+		db:              newDB(),
+		options:         o,
+		summary:         s,
+		linkedChecksums: map[fileID]linkedChecksum{},
 	}
 }
 
@@ -369,11 +373,11 @@ func (t *fileTable) checkCandidates(current *fileRecord, candidates recordSet) (
 		return nil
 	}
 
-	// Computing a checksum requires reading the file, so candidates that already
-	// have one are compared first.
+	// Computing a checksum requires reading the file, so candidates that do not
+	// need this are compared first.
 	var unhashed []*fileRecord
 	for other := range candidates {
-		if !other.HasChecksum {
+		if !t.reuseChecksum(other) {
 			unhashed = append(unhashed, other)
 		} else if other.Checksum == current.Checksum && equalFiles(current, other, t.options) {
 			return other

@@ -1374,3 +1374,87 @@ func TestScanner_ProtectedHashing(t *testing.T) {
 		}
 	}
 }
+
+// countHashed counts the files that are hashed until the test ends. The test is
+// skipped if hardlinks cannot be identified on this platform.
+func countHashed(t *testing.T) *int {
+	st, err := os.Stat(".")
+	require.NoError(t, err)
+	if _, _, ok := identifyFile(st); !ok {
+		t.Skip("hardlinks cannot be identified on this platform")
+	}
+
+	hashed := 0
+	orig := hashFunc
+	t.Cleanup(func() { hashFunc = orig })
+	hashFunc = func(r io.Reader) ([]byte, error) {
+		hashed++
+		return orig(r)
+	}
+	return &hashed
+}
+
+// Hardlinks of the same file must only be hashed once, even if they are not
+// permitted to match each other.
+func TestScanner_HardlinkHashing(t *testing.T) {
+	cases := []struct {
+		name      string
+		files     map[string]string
+		links     map[string]string
+		args      []string
+		remaining []string
+		hashed    int
+	}{
+		{
+			name:      "all protected",
+			files:     map[string]string{"m/c": "y", "p/1": "x"},
+			links:     map[string]string{"p/2": "p/1", "p/3": "p/1", "p/4": "p/1"},
+			args:      []string{"--protect-dir", "p", "m", "p"},
+			remaining: []string{"m/c", "p/1", "p/2", "p/3", "p/4"},
+			hashed:    2,
+		},
+		{
+			name:      "none may be kept",
+			files:     map[string]string{"k/c": "y", "m/a": "x"},
+			links:     map[string]string{"m/b": "m/a"},
+			args:      []string{"--if-kept-dir", "k", "m", "k"},
+			remaining: []string{"k/c", "m/a", "m/b"},
+			hashed:    2,
+		},
+		{
+			name:      "different names",
+			files:     map[string]string{"m/a": "x", "q/a": "y", "q/b": "y"},
+			links:     map[string]string{"m/b": "m/a"},
+			args:      []string{"-m", "name+content", "m", "q"},
+			remaining: []string{"m/a", "m/b", "q/a", "q/b"},
+			hashed:    3,
+		},
+		{
+			name:      "kept file replaced by a protected hardlink",
+			files:     map[string]string{"m/a": "x", "m/c": "y", "q/d": "z"},
+			links:     map[string]string{"p/b": "m/a"},
+			args:      []string{"--protect-dir", "p", "m", "p", "q"},
+			remaining: []string{"m/c", "p/b", "q/d"},
+			hashed:    3,
+		},
+		{
+			name:      "previous hardlink deleted",
+			files:     map[string]string{"m/a": "x", "p/1": "x"},
+			links:     map[string]string{"m/b": "m/a"},
+			args:      []string{"--protect-dir", "p", "p", "m"},
+			remaining: []string{"p/1"},
+			hashed:    2,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert := require.New(t)
+			hashed := countHashed(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				remaining, _ := scanFiles(assert, c.files, c.links, 1, append([]string{"--delete"}, c.args...)...)
+				assert.Equal(c.remaining, remaining)
+				assert.Equal(c.hashed, *hashed)
+			})
+		})
+	}
+}

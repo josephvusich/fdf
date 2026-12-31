@@ -68,3 +68,27 @@ func (s *fakeStat) IsDir() bool {
 func (s *fakeStat) Size() int64 {
 	return s.size
 }
+
+func TestFileTable_ChecksumHardlink(t *testing.T) {
+	assert := require.New(t)
+	hashed := countHashed(t)
+
+	setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+		assert.NoError(os.WriteFile("a", []byte("old!"), 0644))
+		assert.NoError(os.Link("a", "b"))
+		table := newScanner().table
+
+		a, b := statRecord(assert, "a"), statRecord(assert, "b")
+		assert.NoError(table.Checksum(a))
+		assert.NoError(table.Checksum(b))
+		assert.Equal(a.Checksum, b.Checksum)
+		assert.Equal(1, *hashed)
+
+		// The size is the same, but the checksum no longer applies
+		fileChanges["edited in place"](assert, "a")
+		b = statRecord(assert, "b")
+		assert.NoError(table.Checksum(b))
+		assert.NotEqual(a.Checksum, b.Checksum)
+		assert.Equal(2, *hashed)
+	})
+}

@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/minio/highwayhash"
 )
@@ -27,8 +28,37 @@ func init() {
 	}
 }
 
-func (t *fileTable) Checksum(r *fileRecord) error {
+// linkedChecksum is the checksum of a file that has several hardlinks.
+type linkedChecksum struct {
+	checksum checksum
+	modTime  time.Time
+}
+
+// reuseChecksum reports whether r has a checksum. If another hardlink of the
+// same file was already hashed, and the file was not modified between scanning
+// the two, its checksum is used.
+func (t *fileTable) reuseChecksum(r *fileRecord) bool {
 	if r.HasChecksum {
+		return true
+	}
+	if r.FailedChecksum != nil {
+		return false
+	}
+	id, _, ok := identifyFile(r.FileInfo)
+	if !ok {
+		return false
+	}
+	known, ok := t.linkedChecksums[id]
+	if !ok || known.checksum.size != r.Size() || !known.modTime.Equal(r.ModTime()) {
+		return false
+	}
+	r.Checksum = known.checksum
+	r.HasChecksum = true
+	return true
+}
+
+func (t *fileTable) Checksum(r *fileRecord) error {
+	if t.reuseChecksum(r) {
 		return nil
 	}
 
@@ -47,7 +77,7 @@ func (t *fileTable) Checksum(r *fileRecord) error {
 	}
 	defer f.Close()
 
-	b, err := hwhChecksum(f)
+	b, err := hashFunc(f)
 	if err != nil {
 		r.FailedChecksum = err
 		t.summary.set(r.entry, stateUnreadable)
@@ -58,8 +88,14 @@ func (t *fileTable) Checksum(r *fileRecord) error {
 	r.Checksum.size = r.Size()
 	copy(r.Checksum.hash[:], b)
 	r.HasChecksum = true
+	if id, links, ok := identifyFile(r.FileInfo); ok && links > 1 {
+		t.linkedChecksums[id] = linkedChecksum{r.Checksum, r.ModTime()}
+	}
 	return nil
 }
+
+// hashFunc is a variable so that tests can count the files that are hashed.
+var hashFunc = hwhChecksum
 
 func hwhChecksum(r io.Reader) ([]byte, error) {
 	h, err := highwayhash.New128(hashKey)
