@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -78,7 +77,7 @@ type fileRecord struct {
 
 	// Files that share this file's data, by way of --link or --clone. If another
 	// file is kept instead of this one, they must be updated as well.
-	dependents []dependent
+	dependents []*fileRecord
 
 	// Position in the summary, nil if not tracked
 	entry *entry
@@ -87,35 +86,16 @@ type fileRecord struct {
 	inode *inode
 }
 
-type dependent struct {
-	*fileRecord
-
-	// Status as of when it began to share data
-	info os.FileInfo
-}
-
-// addDependent records that dup shares the data of r. If dup has not been
-// replaced since it was scanned, its status does not need to be updated.
-func (r *fileRecord) addDependent(dup *fileRecord, asScanned bool) {
-	info := dup.FileInfo
-	if !asScanned {
-		var err error
-		if info, err = os.Lstat(dup.FilePath); err != nil {
-			return
-		}
-	}
-	r.dependents = append(r.dependents, dependent{fileRecord: dup, info: info})
-}
-
-// checkUnchanged returns an error if the file was modified by another process
-// since it began to share data, as replacing it would lose the modification.
-func (d *dependent) checkUnchanged() error {
-	st, err := os.Lstat(d.FilePath)
+// checkUnchanged returns an error if another process modified the file since it
+// was scanned, or since it was replaced by replaceFile. path is the location of
+// the file, which differs from FilePath if it was renamed.
+func (r *fileRecord) checkUnchanged(path string) error {
+	st, err := os.Lstat(path)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s is unavailable: %w", r.RelPath, err)
 	}
-	if !os.SameFile(st, d.info) || st.Size() != d.info.Size() || !st.ModTime().Equal(d.info.ModTime()) {
-		return errors.New("modified by another process")
+	if !os.SameFile(st, r.FileInfo) || st.Size() != r.Size() || !st.ModTime().Equal(r.ModTime()) {
+		return fmt.Errorf("%s was modified by another process", r.RelPath)
 	}
 	return nil
 }

@@ -515,7 +515,7 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 			if f.options.DryRun {
 				return noErrDryRun
 			}
-			return removeDuplicate(current, match, hardlinked)
+			return removeDuplicate(current, match)
 		})
 
 	case VerbSplitLinks:
@@ -534,25 +534,26 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 			if alreadyLinked {
 				match.dependents = append(match.dependents, d)
 			} else if f.updateDependent(verb, d, match) {
-				match.addDependent(d.fileRecord, f.options.DryRun)
+				match.dependents = append(match.dependents, d)
 			}
 		}
 		current.dependents = nil
-		match.addDependent(current, f.options.DryRun || alreadyLinked)
+		match.dependents = append(match.dependents, current)
 	}
 }
 
 // replaceFile replaces dup with a hardlink, clone, or copy of kept.
 func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord, hardlinked bool) bool {
-	name, create := "clone", cloneFile
+	name, create := "clone", cloneFunc
 	switch verb {
 	case VerbMakeLinks:
-		name, create = "hardlink", os.Link
+		name, create = "hardlink", linkFunc
 	case VerbSplitLinks:
 		name, create = "copy", copyFunc
 	}
 
-	return f.perform(verb, dup, kept, hardlinked, func() error {
+	var replacement os.FileInfo
+	ok := f.perform(verb, dup, kept, hardlinked, func() error {
 		fmt.Printf("  %s( %s => %s )", name, kept.RelPath, dup.RelPath)
 		if f.options.DryRun {
 			return noErrDryRun
@@ -575,48 +576,58 @@ func (f *scanner) replaceFile(verb verb, dup, kept *fileRecord, hardlinked bool)
 			return fmt.Errorf("%s: %w", f.table.Rel(tmp), err)
 		}
 
-		err := checkSameSize(kept.FilePath, tmp)
+		info, err := checkReplacement(tmp, dup, kept)
 		if err == nil {
 			err = os.Rename(tmp, dup.FilePath)
 		}
 		if err != nil {
 			os.Remove(tmp)
+			return err
 		}
-		return err
+		replacement = info
+		return nil
 	})
+	if replacement != nil {
+		// Required by checkUnchanged, should dup have to be replaced again
+		dup.FileInfo = replacement
+	}
+	return ok
 }
 
 // updateDependent replaces a file that shares the data of a previously kept
 // file, so that it shares the data of the newly kept file instead.
-func (f *scanner) updateDependent(verb verb, d dependent, kept *fileRecord) bool {
+func (f *scanner) updateDependent(verb verb, d, kept *fileRecord) bool {
 	if d.Protect(&f.options.Protect) {
 		return false // protected files are kept, so this is only a safeguard
 	}
-	if err := d.checkUnchanged(); err != nil {
-		fmt.Printf("%s: not updated, %s\n", d.RelPath, err)
-		f.summary.set(d.entry, stateFailed)
-		return false
-	}
-	return f.replaceFile(verb, d.fileRecord, kept, false)
+	return f.replaceFile(verb, d, kept, false)
 }
 
-// copyFunc is a variable so that tests can simulate an incomplete copy.
-var copyFunc = copyFile
+// These are variables so that tests can simulate failures, as well as changes by
+// other processes.
+var (
+	linkFunc  = os.Link
+	cloneFunc = cloneFile
+	copyFunc  = copyFile
+)
 
-// checkSameSize returns an error if dst, a new copy of src, is incomplete.
-func checkSameSize(src, dst string) error {
-	srcInfo, err := os.Stat(src)
+// checkReplacement returns an error unless the file at tmp may replace dup. It
+// must be a complete copy of kept, and neither dup nor kept may have been
+// modified, as either could then be the only copy of its contents.
+func checkReplacement(tmp string, dup, kept *fileRecord) (os.FileInfo, error) {
+	for _, r := range []*fileRecord{kept, dup} {
+		if err := r.checkUnchanged(r.FilePath); err != nil {
+			return nil, fmt.Errorf("not replaced, %w", err)
+		}
+	}
+	info, err := os.Lstat(tmp)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	dstInfo, err := os.Stat(dst)
-	if err != nil {
-		return err
+	if info.Size() != kept.Size() {
+		return nil, fmt.Errorf("not replaced, copy of %s has %d of %d bytes", kept.RelPath, info.Size(), kept.Size())
 	}
-	if srcInfo.Size() != dstInfo.Size() {
-		return fmt.Errorf("not replaced, copy of %s has %d of %d bytes", src, dstInfo.Size(), srcInfo.Size())
-	}
-	return nil
+	return info, nil
 }
 
 func tempName(r *fileRecord) (string, error) {

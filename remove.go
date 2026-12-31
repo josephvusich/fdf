@@ -7,14 +7,14 @@ import (
 	"os"
 )
 
-// removeDuplicate deletes dup, provided that kept still exists as a separate
-// file once dup is out of the way.
+// removeDuplicate deletes dup, provided that neither file was modified since it
+// was scanned, and that kept still exists once dup is out of the way.
 //
 // The duplicate is renamed before kept is checked, so if both paths turn out
 // to name the same file, kept cannot be opened and the rename is undone.
 // Callers must hold Mutex.Destructive so that a signal cannot end the process
 // between the rename and the removal.
-func removeDuplicate(dup, kept *fileRecord, hardlinked bool) error {
+func removeDuplicate(dup, kept *fileRecord) error {
 	aside, err := tempName(dup)
 	if err != nil {
 		return err
@@ -23,10 +23,16 @@ func removeDuplicate(dup, kept *fileRecord, hardlinked bool) error {
 		return err
 	}
 
-	if err = checkKept(kept, aside, hardlinked); err == nil {
-		if err = os.Remove(aside); err == nil {
-			return nil
-		}
+	if err = checkKept(kept); err == nil {
+		err = kept.checkUnchanged(kept.FilePath)
+	}
+	if err == nil {
+		err = dup.checkUnchanged(aside)
+	}
+	if err != nil {
+		err = fmt.Errorf("not deleted, %w", err)
+	} else if err = os.Remove(aside); err == nil {
+		return nil
 	}
 
 	if restoreErr := restore(aside, dup.FilePath); restoreErr != nil {
@@ -35,15 +41,14 @@ func removeDuplicate(dup, kept *fileRecord, hardlinked bool) error {
 	return err
 }
 
-// checkKept returns an error unless kept is still a regular file and, if the
-// match was a hardlink, still shares an inode with the file at aside.
-func checkKept(kept *fileRecord, aside string, hardlinked bool) error {
+// checkKept returns an error unless kept is still available as a regular file.
+func checkKept(kept *fileRecord) error {
 	st, err := os.Lstat(kept.FilePath)
 	if err != nil {
-		return fmt.Errorf("not deleted, kept file is unavailable: %w", err)
+		return fmt.Errorf("kept file is unavailable: %w", err)
 	}
 	if !st.Mode().IsRegular() {
-		return fmt.Errorf("not deleted, kept file is no longer a regular file: %s", kept.FilePath)
+		return fmt.Errorf("kept file is no longer a regular file: %s", kept.FilePath)
 	}
 
 	// Network filesystems may answer Lstat from a cache, but revalidate on
@@ -52,17 +57,7 @@ func checkKept(kept *fileRecord, aside string, hardlinked bool) error {
 	if err == nil {
 		f.Close()
 	} else if !errors.Is(err, fs.ErrPermission) {
-		return fmt.Errorf("not deleted, kept file is unavailable: %w", err)
-	}
-
-	if hardlinked {
-		asideInfo, err := os.Lstat(aside)
-		if err != nil {
-			return err
-		}
-		if !os.SameFile(st, asideInfo) {
-			return fmt.Errorf("not deleted, no longer a hardlink of the kept file: %s", kept.FilePath)
-		}
+		return fmt.Errorf("kept file is unavailable: %w", err)
 	}
 	return nil
 }

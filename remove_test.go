@@ -58,7 +58,7 @@ func TestRemoveDuplicate(t *testing.T) {
 				assert.NoError(os.Remove(kept))
 				assert.NoError(os.WriteFile(kept, []byte("other"), 0644))
 			},
-			expectErr: "no longer a hardlink",
+			expectErr: "was modified by another process",
 			expect:    []string{"dup", "kept"},
 		},
 		{
@@ -106,7 +106,7 @@ func TestRemoveDuplicate(t *testing.T) {
 				c.change(assert, dup, kept)
 			}
 
-			err := removeDuplicate(dupRecord, keptRecord, c.hardlinked)
+			err := removeDuplicate(dupRecord, keptRecord)
 			if c.expectErr == "" {
 				assert.NoError(err)
 			} else {

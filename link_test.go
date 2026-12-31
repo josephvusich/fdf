@@ -151,8 +151,7 @@ func TestScanner_DeleteEqualTimestamps(t *testing.T) {
 	}
 }
 
-// A file that another process modifies after it was linked is left alone.
-func TestDependent_CheckUnchanged(t *testing.T) {
+func TestFileRecord_CheckUnchanged(t *testing.T) {
 	assert := require.New(t)
 	setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
 		change := map[string]func(){
@@ -166,12 +165,10 @@ func TestDependent_CheckUnchanged(t *testing.T) {
 		}
 		for name, f := range change {
 			assert.NoError(os.WriteFile("f", []byte("data"), 0644))
-			kept := &fileRecord{}
-			kept.addDependent(statRecord(assert, "f"), false)
-			assert.Len(kept.dependents, 1)
-			assert.NoError(kept.dependents[0].checkUnchanged())
+			r := statRecord(assert, "f")
+			assert.NoError(r.checkUnchanged("f"))
 			f()
-			assert.Error(kept.dependents[0].checkUnchanged(), name)
+			assert.Error(r.checkUnchanged("f"), name)
 		}
 	})
 }

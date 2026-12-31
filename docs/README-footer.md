@@ -70,6 +70,8 @@ A file that is reachable by two paths is not a duplicate of itself. If two direc
 
 Before `--delete` removes a duplicate, the duplicate is renamed to a temporary `.fdf-*` name and the kept file is checked again. If the kept file is no longer available, the duplicate is renamed back and the error is reported.
 
+A file is only deleted or replaced if neither the file nor the one that is kept was modified by another process since it was scanned, as determined by its size and modification time. Otherwise, both are left as they are, and the error is reported.
+
 ## Copy-on-write Cloning
 
 The `--clone` flag enables copy-on-write clones on compatible filesystems. Common filesystems with support include APFS, ReFS, and Btrfs. See [Comparison of file systems](https://en.wikipedia.org/wiki/Comparison_of_file_systems) on Wikipedia for more. Note that `--copy` may also create clones when using Mac OS X with an APFS filesystem.
