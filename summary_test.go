@@ -50,7 +50,7 @@ foo: 8 entries
 fizz: 2 entries
   2 would be retained
     2 protected (11 B)
-Would free up to 15 B`,
+Would free 15 B`,
 		},
 		{
 			name:  "delete",
@@ -69,7 +69,7 @@ fizz: 2 entries
   1 deleted (5 B)
   1 retained
     1 unmatched (6 B)
-Freed up to 15 B`,
+Freed 15 B`,
 		},
 		{
 			name:  "no verb",
@@ -87,7 +87,7 @@ foo: 7 entries
 fizz: 2 entries
   1 matched (5 B)
   1 unmatched (6 B)
-Could free up to 15 B`,
+Could free 15 B`,
 		},
 		{
 			name:  "link",
@@ -101,7 +101,7 @@ a: 4 entries
   2 unchanged
     1 kept copy (4 B)
     1 already hardlinked (4 B)
-Freed up to 8 B`,
+Freed 8 B`,
 		},
 		{
 			name:  "link, dry run",
@@ -113,7 +113,7 @@ a: 3 entries
   2 would be hardlinked (8 B)
   1 would be unchanged
     1 kept copy (4 B)
-Would free up to 8 B`,
+Would free 8 B`,
 		},
 		{
 			name:  "copy",
@@ -127,7 +127,7 @@ a: 4 entries
   2 unchanged
     1 kept copy (4 B)
     1 not hardlinked (4 B)
-Uses up to 8 B more`,
+Uses 8 B more`,
 		},
 		{
 			name:  "copy, dry run",
@@ -140,7 +140,7 @@ a: 2 entries
   1 would be copied (4 B)
   1 would be unchanged
     1 kept copy (4 B)
-Would use up to 4 B more`,
+Would use 4 B more`,
 		},
 		{
 			name:  "copy files that are not hardlinked",
@@ -233,7 +233,7 @@ a: 2 entries
   1 matched (4 B)
   1 hidden (use --include-hidden)
 a: already counted above
-Could free up to 4 B`,
+Could free 4 B`,
 		},
 		{
 			name:  "same file by another path",
@@ -309,7 +309,7 @@ func TestSummary_ManyFolders(t *testing.T) {
   10 would be deleted (40 B)
   1 would be retained
     1 kept copy (4 B)
-Would free up to 40 B`, elapsedPattern.ReplaceAllString(output, ""))
+Would free 40 B`, elapsedPattern.ReplaceAllString(output, ""))
 
 			assert.NoError(os.WriteFile("file", []byte("x"), 0644))
 			_, s = scanFiles(assert, nil, nil, 1, append(dirs, "file")...)
@@ -356,7 +356,7 @@ a: 4 entries
   3 retained
     1 kept copy (4 B)
     2 could not be read (4 B)
-Freed up to 4 B
+Freed 4 B
 2 entries failed, see the errors above`, elapsedPattern.ReplaceAllString(s.summary.Format(&s.options, false, nil), ""))
 	})
 }
@@ -441,13 +441,13 @@ func TestSummary_SpaceDifferentSizes(t *testing.T) {
 		kept, dup  int
 		expectLine string
 	}{
-		{[]string{"--copy", "--copy-unlinked"}, 10, 1000, "\nFreed up to 990 B"},
-		{[]string{"--copy", "--copy-unlinked"}, 1000, 10, "\nUses up to 990 B more"},
+		{[]string{"--copy", "--copy-unlinked"}, 10, 1000, "\nFreed 990 B"},
+		{[]string{"--copy", "--copy-unlinked"}, 1000, 10, "\nUses 990 B more"},
 		{[]string{"--copy", "--copy-unlinked"}, 10, 10, ""},
-		{[]string{"--link"}, 10, 1000, "\nFreed up to 1000 B"},
-		{[]string{"--link"}, 1000, 10, "\nFreed up to 10 B"},
-		{[]string{"--delete"}, 10, 1000, "\nFreed up to 1000 B"},
-		{[]string{"--delete"}, 1000, 10, "\nFreed up to 10 B"},
+		{[]string{"--link"}, 10, 1000, "\nFreed 1000 B"},
+		{[]string{"--link"}, 1000, 10, "\nFreed 10 B"},
+		{[]string{"--delete"}, 10, 1000, "\nFreed 1000 B"},
+		{[]string{"--delete"}, 1000, 10, "\nFreed 10 B"},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprint(c.args, c.kept, c.dup), func(t *testing.T) {
@@ -469,7 +469,8 @@ func TestSummary_SpaceDifferentSizes(t *testing.T) {
 
 				output := s.summary.Format(&s.options, false, nil)
 				if c.expectLine == "" {
-					assert.NotContains(output, "up to")
+					assert.NotContains(output, "Freed")
+					assert.NotContains(output, "Uses")
 				} else {
 					assert.Contains(output, c.expectLine)
 				}

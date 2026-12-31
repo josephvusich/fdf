@@ -301,13 +301,13 @@ func formatSpace(o *options, freed int64) string {
 		} else if o.DryRun {
 			verb = "Would free"
 		}
-		return fmt.Sprintf("%s up to %s", verb, humanize.IBytes(uint64(freed)))
+		return fmt.Sprintf("%s %s", verb, humanize.IBytes(uint64(freed)))
 	case freed < 0:
 		verb := "Uses"
 		if o.DryRun {
 			verb = "Would use"
 		}
-		return fmt.Sprintf("%s up to %s more", verb, humanize.IBytes(uint64(-freed)))
+		return fmt.Sprintf("%s %s more", verb, humanize.IBytes(uint64(-freed)))
 	}
 	return ""
 }

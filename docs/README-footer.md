@@ -19,7 +19,7 @@ foo: 8 entries
 fizz: 2 entries
   2 would be retained
     2 protected (11 B)
-Would free up to 15 B
+Would free 15 B
 ```
 
 Each entry is counted once, so the lines for a directory add up to its total. The only entries that are not counted are OS metadata such as `.DS_Store`. If there are more than 10 directories, a single total is printed for all of them.
@@ -36,8 +36,6 @@ Each entry is counted once, so the lines for a directory add up to its total. Th
 | `empty`, `too small to compare` | The file is smaller than `--minimum-size`                                     |
 | `could not be …`                | The operation failed; the error is printed when it occurs                     |
 | `not processed`                 | The run ended before the file was processed                                   |
-
-Space is only counted as freed once no hardlinks of a file remain. It is an upper limit, since files may already share data by other means, such as clones or snapshots.
 
 The exit status is 1 if any entry could not be read or changed, if the JSON report could not be written, or if the run ended early. Entries that are skipped by design (e.g., hidden files and symlinks) do not affect it.
 
