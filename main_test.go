@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -147,6 +148,53 @@ func TestMain_ExitStatus(t *testing.T) {
 			var exit *exec.ExitError
 			assert.ErrorAs(err, &exit, output)
 			assert.Equal(c.expect, exit.ExitCode())
+		})
+	}
+}
+
+// --ignore-content is only valid if contents would otherwise be required.
+func TestMain_IgnoreContent(t *testing.T) {
+	const (
+		contradiction = "--ignore-content specified, but --match contains 'content'\n"
+		required      = "--ignore-content requires --match without 'content'\n"
+	)
+	cases := []struct {
+		args   []string
+		expect string // error message, or empty if permitted
+	}{
+		{[]string{"--delete", "--ignore-content"}, required},
+		{[]string{"--copy", "--ignore-content"}, required},
+		{[]string{"--delete", "--ignore-content", "-m", "content"}, contradiction},
+		{[]string{"--delete", "--ignore-content", "-m", "name+content"}, contradiction},
+		{[]string{"--link", "--ignore-content", "-m", "CONTENT+parent"}, contradiction},
+		{[]string{"--copy", "--copy-unlinked", "--ignore-content", "-m", "content"}, contradiction},
+		{[]string{"--delete", "--ignore-content", "--dry-run", "-m", "size"}, "--ignore-content is mutually exclusive with --dry-run\n"},
+		{[]string{"--ignore-content", "-m", "size"}, "--ignore-content specified without a verb\n"},
+		{[]string{"--delete", "-m", "size"}, "Must specify --ignore-content to use --match without 'content'\n"},
+		{[]string{"--delete", "--ignore-content", "-m", "size"}, ""},
+		{[]string{"--copy", "--ignore-content", "-m", "name"}, ""},
+		{[]string{"--copy", "-m", "name"}, ""},
+		{[]string{"--delete"}, ""},
+	}
+
+	for _, c := range cases {
+		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
+			assert := require.New(t)
+			dir := t.TempDir()
+			for name, content := range map[string]string{"1": "one", "2": "two", "3": "one"} {
+				assert.NoError(os.WriteFile(filepath.Join(dir, name), []byte(content), 0644))
+			}
+
+			output, err := runMain(dir, append(c.args, ".")...)
+			if c.expect == "" {
+				assert.NoError(err, output)
+				return
+			}
+			var exit *exec.ExitError
+			assert.ErrorAs(err, &exit, output)
+			assert.Equal(1, exit.ExitCode())
+			assert.Equal(c.expect, output)
+			assert.Equal([]string{"1", "2", "3"}, dirNames(assert, dir))
 		})
 	}
 }

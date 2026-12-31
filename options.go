@@ -67,6 +67,10 @@ type options struct {
 
 	MatchMode matchFlag
 
+	// Whether --match includes "content", explicitly or by default. MatchMode is
+	// not sufficient to determine this, as matchHardlink implies matchContent.
+	matchesContent bool
+
 	Comparers []comparer
 	Protect   matchers.RuleSet
 	Exclude   matchers.RuleSet
@@ -178,6 +182,7 @@ func (o *options) parseRange(rangePattern string, cmpFlag matchFlag, cmpFunc fun
 // does not modify options on error
 func (o *options) parseMatchSpec(matchSpec string, v verb) (err error) {
 	o.MatchMode = matchNothing
+	o.matchesContent = false
 	if matchSpec == "" {
 		matchSpec = "content"
 	}
@@ -191,6 +196,7 @@ func (o *options) parseMatchSpec(matchSpec string, v verb) (err error) {
 		switch r[1] {
 		case "content":
 			o.MatchMode |= matchContent
+			o.matchesContent = true
 		case "name":
 			if err := o.parseRange(r[2], matchName, func(r *fileRecord) string { return r.FoldedName }); err != nil {
 				return err
@@ -401,8 +407,12 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	if o.MatchMode&matchContent != matchContent && !*allowNoContent && (o.Verb() != VerbNone && !o.DryRun) {
 		fmt.Println("Must specify --ignore-content to use --match without 'content'")
 		badOptions = true
-	} else if o.MatchMode&matchContent == 1 && *allowNoContent {
-		fmt.Println("--ignore-content specified, but --match contains 'content'")
+	} else if o.matchesContent && *allowNoContent {
+		if *matchSpec == "" {
+			fmt.Println("--ignore-content requires --match without 'content'")
+		} else {
+			fmt.Println("--ignore-content specified, but --match contains 'content'")
+		}
 		badOptions = true
 	} else if o.DryRun && *allowNoContent {
 		fmt.Println("--ignore-content is mutually exclusive with --dry-run")
