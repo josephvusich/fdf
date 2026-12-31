@@ -364,7 +364,7 @@ func (t *fileTable) checkCandidates(current *fileRecord, candidates recordSet) (
 		return nil
 	}
 
-	if err := t.Checksum(current, false); err != nil {
+	if err := t.Checksum(current); err != nil {
 		// We might still find a hardlink match later, even without deep comparison
 		return nil
 	}
@@ -381,7 +381,7 @@ func (t *fileTable) checkCandidates(current *fileRecord, candidates recordSet) (
 	}
 
 	for _, other := range unhashed {
-		if err := t.Checksum(other, true); err != nil {
+		if err := t.Checksum(other); err != nil {
 			continue
 		}
 

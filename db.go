@@ -15,7 +15,6 @@ const (
 	queryParent
 	queryPathSuffix
 	querySize
-	queryChecksum
 )
 
 func (f queryField) has(flag queryField) bool {
@@ -28,7 +27,6 @@ type query struct {
 	Parent     string
 	PathSuffix string
 	Size       int64
-	Checksum   checksum
 }
 
 func (r *fileRecord) byName(q *query) *query {
@@ -53,16 +51,6 @@ func (r *fileRecord) byPathSuffix(q *query) *query {
 func (r *fileRecord) bySize(q *query) *query {
 	q.fields |= querySize
 	q.Size = r.Size()
-	return q
-}
-
-// If !HasChecksum, equivalent to bySize()
-func (r *fileRecord) byChecksum(q *query) *query {
-	q = r.bySize(q)
-	if r.HasChecksum {
-		q.fields |= queryChecksum
-		q.Checksum = r.Checksum
-	}
 	return q
 }
 
@@ -136,27 +124,6 @@ func (f *sizeIndexer) FromArgs(args ...interface{}) ([]byte, error) {
 	return buf, nil
 }
 
-type checksumIndexer struct{}
-
-func (f *checksumIndexer) FromObject(raw interface{}) (bool, []byte, error) {
-	r := raw.(*fileRecord)
-	if !r.HasChecksum {
-		return false, nil, nil
-	}
-	buf := make([]byte, 8+ChecksumBlockSize)
-	binary.BigEndian.PutUint64(buf[:8], uint64(r.Checksum.size))
-	copy(buf[8:], r.Checksum.hash[:])
-	return true, buf, nil
-}
-
-func (f *checksumIndexer) FromArgs(args ...interface{}) ([]byte, error) {
-	cs := args[0].(checksum)
-	buf := make([]byte, 8+ChecksumBlockSize)
-	binary.BigEndian.PutUint64(buf[:8], uint64(cs.size))
-	copy(buf[8:], cs.hash[:])
-	return buf, nil
-}
-
 // -- Schema --
 
 var dbSchema = &memdb.DBSchema{
@@ -192,12 +159,6 @@ var dbSchema = &memdb.DBSchema{
 					Unique:       false,
 					AllowMissing: true,
 					Indexer:      &sizeIndexer{},
-				},
-				"checksum": {
-					Name:         "checksum",
-					Unique:       false,
-					AllowMissing: true,
-					Indexer:      &checksumIndexer{},
 				},
 			},
 		},
@@ -239,8 +200,6 @@ func (d *db) query(q *query) recordSet {
 
 	// Pick the most selective index among active fields.
 	switch {
-	case q.fields.has(queryChecksum):
-		iter, err = txn.Get("files", "checksum", q.Checksum)
 	case q.fields.has(querySize):
 		iter, err = txn.Get("files", "size", q.Size)
 	case q.fields.has(queryPathSuffix):
@@ -278,9 +237,6 @@ func matchesQuery(r *fileRecord, q *query) bool {
 		return false
 	}
 	if q.fields.has(querySize) && r.Size() != q.Size {
-		return false
-	}
-	if q.fields.has(queryChecksum) && r.Checksum != q.Checksum {
 		return false
 	}
 	return true

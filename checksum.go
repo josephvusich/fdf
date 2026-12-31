@@ -27,8 +27,7 @@ func init() {
 	}
 }
 
-// updateDB is false if the file being checksummed has not yet been added to the DB
-func (t *fileTable) Checksum(r *fileRecord, updateDB bool) error {
+func (t *fileTable) Checksum(r *fileRecord) error {
 	if r.HasChecksum {
 		return nil
 	}
@@ -59,11 +58,6 @@ func (t *fileTable) Checksum(r *fileRecord, updateDB bool) error {
 	r.Checksum.size = r.Size()
 	copy(r.Checksum.hash[:], b)
 	r.HasChecksum = true
-
-	if updateDB {
-		// Update indexes with new checksum
-		t.db.insert(r)
-	}
 	return nil
 }
 

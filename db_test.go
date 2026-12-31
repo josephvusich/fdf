@@ -126,31 +126,6 @@ func TestDB_QuerySizeZero(t *testing.T) {
 	assert.NotContains(rs, r3)
 }
 
-func TestDB_ChecksumReinsert(t *testing.T) {
-	assert := require.New(t)
-
-	d := newDB()
-	r := &fileRecord{
-		FilePath:   "/tmp/checksummed.txt",
-		FoldedName: "checksummed.txt",
-		FileInfo:   &fakeStat{size: 256},
-	}
-	d.insert(r)
-
-	// Not findable by checksum yet
-	cs := checksum{size: 256, hash: [ChecksumBlockSize]byte{1, 2, 3}}
-	q := &query{fields: queryChecksum, Checksum: cs}
-	assert.NotContains(d.query(q), r)
-
-	// Add checksum and re-insert (upsert)
-	r.HasChecksum = true
-	r.Checksum = cs
-	d.insert(r)
-
-	// Now findable by checksum
-	assert.Contains(d.query(q), r)
-}
-
 func TestDB_AllRecords(t *testing.T) {
 	assert := require.New(t)
 
