@@ -154,18 +154,6 @@ a: 3 entries
     1 kept copy (4 B)`,
 		},
 		{
-			name:  "ignored hardlinks",
-			files: map[string]string{"a/1": "dup\n"},
-			links: map[string]string{"a/2": "a/1"},
-			args:  []string{"--delete", "--ignore-hardlinks", "a"},
-			expect: `
-Finished
-a: 2 entries
-  2 retained
-    1 kept copy (4 B)
-    1 already hardlinked (4 B)`,
-		},
-		{
 			name:  "deleting hardlinks frees nothing",
 			files: map[string]string{"a/1": "dup\n"},
 			links: map[string]string{"a/2": "a/1", "a/3": "a/1"},
@@ -400,7 +388,7 @@ func TestSummary_Space(t *testing.T) {
 	links := map[string]string{"a/2": "a/1", "a/3": "a/1", "b/2": "b/1"}
 	for _, args := range [][]string{
 		{"-rd", "a", "b"}, {"-rd", "b", "a"}, {"-rl", "a", "b"}, {"-rl", "b", "a"}, {"-rc", "a", "b"}, {"-rc", "--copy-unlinked", "b", "a"},
-		{"-rd", "--if-kept-dir", "b", "a", "b"}, {"-rl", "--protect-dir", "b", "a", "b"}, {"-rd", "-h", "a", "b"}, {"-rl", "-h", "a", "b"},
+		{"-rd", "--if-kept-dir", "b", "a", "b"}, {"-rl", "--protect-dir", "b", "a", "b"},
 	} {
 		for _, ages := range []fileAge{{}, {"b/3": 1}, {"a/1": 1, "a/2": 1, "a/3": 1, "b/3": 2}} {
 			t.Run(fmt.Sprint(args, ages), func(t *testing.T) {

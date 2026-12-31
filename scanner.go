@@ -456,10 +456,9 @@ func (f *scanner) markKept(r *fileRecord) {
 func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 	verb := f.options.Verb()
 	hardlinked := m.has(matchHardlink)
-	ignored := hardlinked && f.options.IgnoreExistingLinks
 
 	bothProtected := current.Protect(&f.options.Protect) && match.Protect(&f.options.Protect)
-	if !ignored && (f.options.Verbose || !bothProtected) {
+	if f.options.Verbose || !bothProtected {
 		comparison := "=="
 		if hardlinked {
 			comparison = "<=>"
@@ -469,11 +468,7 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 
 	if verb == VerbNone {
 		f.markKept(match)
-		if ignored {
-			f.summary.set(current.entry, stateLinked)
-		} else {
-			f.summary.matched(current, match, hardlinked)
-		}
+		f.summary.matched(current, match, hardlinked)
 		return
 	}
 
@@ -499,7 +494,7 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 	}
 	f.markKept(match)
 
-	alreadyLinked := ignored || verb == VerbMakeLinks && hardlinked
+	alreadyLinked := verb == VerbMakeLinks && hardlinked
 	if alreadyLinked {
 		f.summary.set(current.entry, stateLinked)
 	}
@@ -507,9 +502,6 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 	// TODO handle uid and gid and perms
 	switch verb {
 	case VerbDelete:
-		if ignored {
-			return
-		}
 		f.perform(verb, current, match, hardlinked, func() error {
 			fmt.Printf("  delete( %s )", current.RelPath)
 			if f.options.DryRun {
@@ -519,7 +511,6 @@ func (f *scanner) processMatch(current, match *fileRecord, m matchFlag) {
 		})
 
 	case VerbSplitLinks:
-		// Mutually exclusive with --ignore-hardlinks
 		if hardlinked || f.options.CopyUnlinked {
 			f.replaceFile(verb, current, match, hardlinked)
 		}

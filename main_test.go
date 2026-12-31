@@ -198,3 +198,40 @@ func TestMain_IgnoreContent(t *testing.T) {
 		})
 	}
 }
+
+// -h must not start a run, in particular not in combination with --delete.
+func TestMain_Help(t *testing.T) {
+	cases := []struct {
+		args     []string
+		exitCode int
+		expect   string
+	}{
+		{[]string{"-h"}, 0, "usage: fdf"},
+		{[]string{"--help"}, 0, "usage: fdf"},
+		{[]string{"--delete", "-h"}, 0, "usage: fdf"},
+		{[]string{"-dh"}, 0, "usage: fdf"},
+		{[]string{"-hrd", "."}, 0, "usage: fdf"},
+		{[]string{"--delete", "--ignore-hardlinks"}, 1, "flag provided but not defined: --ignore-hardlinks"},
+	}
+	for _, c := range cases {
+		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
+			assert := require.New(t)
+			dir := t.TempDir()
+			for _, name := range []string{"1", "2"} {
+				assert.NoError(os.WriteFile(filepath.Join(dir, name), []byte("data"), 0644))
+			}
+
+			output, err := runMain(dir, c.args...)
+			assert.Contains(output, c.expect)
+			assert.NotContains(output, "Finished")
+			if c.exitCode == 0 {
+				assert.NoError(err)
+			} else {
+				var exit *exec.ExitError
+				assert.ErrorAs(err, &exit)
+				assert.Equal(c.exitCode, exit.ExitCode())
+			}
+			assert.Equal([]string{"1", "2"}, dirNames(assert, dir))
+		})
+	}
+}

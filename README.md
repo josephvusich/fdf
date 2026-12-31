@@ -32,14 +32,13 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
 
   -a, --clone                (verb) create copy-on-write clones instead of hardlinks (not supported on all filesystems)
   -c, --copy                 (verb) split existing hardlinks via copy
-                             mutually exclusive with --ignore-hardlinks
       --copy-unlinked        always copy over matching files even if not hardlinked
   -d, --delete               (verb) delete duplicate files
   -t, --dry-run              don't actually do anything, just show what would be done
       --exclude GLOB         exclude files matching GLOB from scanning
       --exclude-dir DIR      exclude DIR from scanning, throws error if DIR does not exist
                              never adds DIR to the scan list
-      --help                 show this help screen and exit
+  -h, --help                 show this help screen and exit
       --if-kept GLOB         only remove files if the 'kept' file matches the provided GLOB
                              other matches are not reported
       --if-kept-dir DIR      only remove files if the 'kept' file is a descendant of DIR
@@ -49,8 +48,6 @@ usage: fdf [--clone | --copy | --delete | --link] [-hqrtv]
       --if-not-kept-dir DIR  only remove files if the 'kept' file is NOT a descendant of DIR
                              other matches are not reported
       --ignore-content       allow --match without 'content'
-  -h, --ignore-hardlinks     ignore existing hardlinks
-                             mutually exclusive with --copy
       --include GLOB         include GLOB, opposite of --exclude
       --include-dir DIR      include DIR, throws error if DIR does not exist
       --include-hidden       scan files and directories whose names begin with '.'

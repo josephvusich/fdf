@@ -76,14 +76,6 @@ func TestScanner_LinkAll(t *testing.T) {
 			expect: all,
 		},
 		{
-			name:   "ignored hardlinks of a replaced file",
-			files:  map[string]string{"a/1": "x", "a/4": "x", "a/5": "x"},
-			links:  map[string]string{"a/2": "a/1", "a/3": "a/1"},
-			ages:   fileAge{"a/4": 1, "a/5": 2},
-			args:   []string{"--ignore-hardlinks"},
-			expect: all,
-		},
-		{
 			name:   "protected file last",
 			files:  map[string]string{"a/1": "x", "a/2": "x", "a/3": "x", "b/1": "x"},
 			args:   []string{"--protect-dir", "b", "."},
@@ -194,27 +186,25 @@ func TestRootsOverlap(t *testing.T) {
 func TestScanner_LinkProtected(t *testing.T) {
 	files := map[string]string{"a/1": "x", "b/1": "x", "b/2": "x"}
 	links := map[string]string{"a/2": "a/1", "a/3": "b/1"}
-	for _, args := range [][]string{{"--link"}, {"--link", "--ignore-hardlinks"}} {
-		for _, roots := range [][]string{{"a", "b"}, {"b", "a"}} {
-			t.Run(fmt.Sprint(args, roots), func(t *testing.T) {
-				assert := require.New(t)
-				setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
-					scanFiles(assert, files, links, 0)
-					fileAge{"b/2": 1}.apply(assert, sortedKeys(files, links))
-					before := []*fileRecord{statRecord(assert, "b/1"), statRecord(assert, "b/2")}
+	for _, roots := range [][]string{{"a", "b"}, {"b", "a"}} {
+		t.Run(fmt.Sprint(roots), func(t *testing.T) {
+			assert := require.New(t)
+			setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+				scanFiles(assert, files, links, 0)
+				fileAge{"b/2": 1}.apply(assert, sortedKeys(files, links))
+				before := []*fileRecord{statRecord(assert, "b/1"), statRecord(assert, "b/2")}
 
-					for run := 1; run <= 3; run++ {
-						_, s := scanFiles(assert, nil, nil, 1, append(append([]string{"--protect-dir", "b"}, args...), roots...)...)
-						for _, r := range before {
-							assert.True(os.SameFile(r.FileInfo, statRecord(assert, r.FilePath).FileInfo), "%s, run %d", r.FilePath, run)
-						}
-						if run > 1 {
-							assert.Equal(uint64(0), totalsOf(s).Processed.count, "run %d", run)
-						}
+				for run := 1; run <= 3; run++ {
+					_, s := scanFiles(assert, nil, nil, 1, append([]string{"--link", "--protect-dir", "b"}, roots...)...)
+					for _, r := range before {
+						assert.True(os.SameFile(r.FileInfo, statRecord(assert, r.FilePath).FileInfo), "%s, run %d", r.FilePath, run)
 					}
-					assert.Len(inodeGroups(assert, sortedKeys(files, links)), 2)
-				})
+					if run > 1 {
+						assert.Equal(uint64(0), totalsOf(s).Processed.count, "run %d", run)
+					}
+				}
+				assert.Len(inodeGroups(assert, sortedKeys(files, links)), 2)
 			})
-		}
+		})
 	}
 }

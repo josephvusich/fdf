@@ -88,11 +88,10 @@ type options struct {
 	SkipHeader int64
 	SkipFooter int64
 
-	IgnoreExistingLinks bool
-	CopyUnlinked        bool
-	Quiet               bool
-	Verbose             bool
-	DryRun              bool
+	CopyUnlinked bool
+	Quiet        bool
+	Verbose      bool
+	DryRun       bool
 
 	JsonReport string
 }
@@ -302,7 +301,7 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	}
 
 	fs.BoolVar(&o.clone, "clone", false, "(verb) create copy-on-write clones instead of hardlinks (not supported on all filesystems)")
-	fs.BoolVar(&o.splitLinks, "copy", false, "(verb) split existing hardlinks via copy\nmutually exclusive with --ignore-hardlinks")
+	fs.BoolVar(&o.splitLinks, "copy", false, "(verb) split existing hardlinks via copy")
 	fs.BoolVar(&o.Recursive, "recursive", false, "traverse subdirectories")
 	fs.BoolVar(&o.IncludeHidden, "include-hidden", false, "scan files and directories whose names begin with '.'\n"+
 		"never includes OS metadata such as .DS_Store\n"+
@@ -310,7 +309,6 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	fs.BoolVar(&o.makeLinks, "link", false, "(verb) hardlink duplicate files")
 	fs.BoolVar(&o.deleteDupes, "delete", false, "(verb) delete duplicate files")
 	fs.BoolVar(&o.DryRun, "dry-run", false, "don't actually do anything, just show what would be done")
-	fs.BoolVar(&o.IgnoreExistingLinks, "ignore-hardlinks", false, "ignore existing hardlinks\nmutually exclusive with --copy")
 	fs.BoolVar(&o.CopyUnlinked, "copy-unlinked", false, "always copy over matching files even if not hardlinked")
 	fs.BoolVar(&o.Quiet, "quiet", false, "don't display current filename during scanning")
 	fs.BoolVar(&o.Verbose, "verbose", false, "display additional details regarding protected paths")
@@ -368,7 +366,7 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 	fs.Alias("q", "quiet")
 	fs.Alias("v", "verbose")
 	fs.Alias("t", "dry-run")
-	fs.Alias("h", "ignore-hardlinks")
+	fs.Alias("h", "help")
 	fs.Alias("z", "minimum-size")
 	fs.Alias("m", "match")
 	fs.Alias("n", "skip-header")
@@ -419,11 +417,6 @@ func (o *options) ParseArgs(args []string) (dirs []string) {
 		badOptions = true
 	} else if o.Verb() == VerbNone && *allowNoContent {
 		fmt.Println("--ignore-content specified without a verb")
-		badOptions = true
-	}
-
-	if o.Verb() == VerbSplitLinks && o.IgnoreExistingLinks {
-		fmt.Println("Invalid flag combination: --copy and --ignore-hardlinks are mutually exclusive")
 		badOptions = true
 	}
 
