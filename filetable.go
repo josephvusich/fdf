@@ -351,18 +351,6 @@ func (t *fileTable) findStat(f string, st os.FileInfo, pathSuffix string) (match
 	}
 
 	// If we get here, we're matching content and no hardlink was found
-	// First we check any existing checksum matches for full equality
-	if current.HasChecksum {
-		current.byChecksum(q)
-		existingChecksums := t.db.query(q)
-
-		for other := range existingChecksums {
-			if equalFiles(current, other, t.options) {
-				return other, current, t.options.MatchMode
-			}
-		}
-	}
-
 	if other := t.checkCandidates(current, candidates); other != nil {
 		return other, current, t.options.MatchMode
 	}
@@ -372,7 +360,6 @@ func (t *fileTable) findStat(f string, st os.FileInfo, pathSuffix string) (match
 }
 
 func (t *fileTable) checkCandidates(current *fileRecord, candidates recordSet) (other *fileRecord) {
-	// If there were no checksum matches, we need to look at any otherwise-matching files with no checksum yet
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -382,9 +369,18 @@ func (t *fileTable) checkCandidates(current *fileRecord, candidates recordSet) (
 		return nil
 	}
 
-	// Already-checksummed files will have been found and eliminated via the index already
-	// We only want to consider files that have not yet been checksummed
+	// Computing a checksum requires reading the file, so candidates that already
+	// have one are compared first.
+	var unhashed []*fileRecord
 	for other := range candidates {
+		if !other.HasChecksum {
+			unhashed = append(unhashed, other)
+		} else if other.Checksum == current.Checksum && equalFiles(current, other, t.options) {
+			return other
+		}
+	}
+
+	for _, other := range unhashed {
 		if err := t.Checksum(other, true); err != nil {
 			continue
 		}

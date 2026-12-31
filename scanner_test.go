@@ -1312,3 +1312,65 @@ func TestScanner_IfKeptTotals(t *testing.T) {
 		assert.Equal(uint64(1), totalsOf(s).Hidden.count)
 	})
 }
+
+// Protected files must not match each other, and only as many of them may be
+// hashed as required to match the unprotected files.
+func TestScanner_ProtectedHashing(t *testing.T) {
+	protected := []string{"a/1", "a/2", "a/3", "a/4", "a/5", "a/6", "a/7", "a/8"}
+	identical := map[string]string{}
+	for _, path := range protected {
+		identical[path] = "x"
+		identical["b"+path[1:]] = "x"
+	}
+
+	cases := []struct {
+		name      string
+		files     map[string]string
+		remaining []string
+		hashed    int
+		matches   int
+	}{
+		{
+			name:      "identical protected files",
+			files:     identical,
+			remaining: protected,
+			hashed:    1,
+			matches:   8,
+		},
+		{
+			name:      "differing protected files",
+			files:     map[string]string{"a/1": "x", "a/2": "y", "a/3": "z", "b/1": "x", "b/2": "y", "b/3": "z"},
+			remaining: []string{"a/1", "a/2", "a/3"},
+			hashed:    3,
+			matches:   3,
+		},
+		{
+			name:      "no unprotected copy",
+			files:     map[string]string{"a/1": "x", "a/2": "x", "b/1": "y"},
+			remaining: []string{"a/1", "a/2", "b/1"},
+			hashed:    2,
+			matches:   0,
+		},
+	}
+	for _, c := range cases {
+		for _, roots := range [][]string{{"a", "b"}, {"b", "a"}} {
+			t.Run(fmt.Sprint(c.name, roots), func(t *testing.T) {
+				assert := require.New(t)
+				setupTestLayout(assert, &testLayout{}, func(*testLayout, func(*testLayout)) {
+					args := append([]string{"--delete", "--protect-dir", "a"}, roots...)
+					remaining, s := scanFiles(assert, c.files, nil, 1, args...)
+					assert.Equal(c.remaining, remaining)
+					assert.Len(s.table.pairs, c.matches)
+
+					hashed := 0
+					for _, r := range s.table.db.allRecords() {
+						if r.HasChecksum && r.Protect(&s.options.Protect) {
+							hashed++
+						}
+					}
+					assert.Equal(c.hashed, hashed)
+				})
+			})
+		}
+	}
+}
